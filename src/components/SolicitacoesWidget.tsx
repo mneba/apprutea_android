@@ -64,6 +64,8 @@ const translations = {
     aberturaRetroativa: 'Abertura Retroativa',
     aberturaDiasFaltantes: 'Dias Faltantes',
     vendaExcedeLimite: 'Venda Excede Limite',
+    vendaTaxaZero: 'Venda a 0% de juros',
+    renovacaoTaxaZero: 'Empréstimo a 0% de juros',
     renovacaoExcedeLimite: 'Renovação Excede Limite',
     despesaExcedeLimite: 'Despesa Excede Limite',
     receitaExcedeLimite: 'Receita Excede Limite',
@@ -94,6 +96,8 @@ const translations = {
     aberturaRetroativa: 'Apertura Retroactiva',
     aberturaDiasFaltantes: 'Días Faltantes',
     vendaExcedeLimite: 'Venta Excede Límite',
+    vendaTaxaZero: 'Venta al 0% de interés',
+    renovacaoTaxaZero: 'Préstamo al 0% de interés',
     renovacaoExcedeLimite: 'Renovación Excede Límite',
     despesaExcedeLimite: 'Gasto Excede Límite',
     receitaExcedeLimite: 'Ingreso Excede Límite',
@@ -309,6 +313,8 @@ export const SolicitacoesWidget: React.FC<Props> = ({ vendedorId, rotaId, lang =
       'ABERTURA_RETROATIVA': 'aberturaRetroativa',
       'ABERTURA_DIAS_FALTANTES': 'aberturaDiasFaltantes',
       'VENDA_EXCEDE_LIMITE': 'vendaExcedeLimite',
+      'VENDA_TAXA_ZERO': 'vendaTaxaZero',
+      'RENOVACAO_TAXA_ZERO': 'renovacaoTaxaZero',
       'RENOVACAO_EXCEDE_LIMITE': 'renovacaoExcedeLimite',
       'DESPESA_EXCEDE_LIMITE': 'despesaExcedeLimite',
       'RECEITA_EXCEDE_LIMITE': 'receitaExcedeLimite',
@@ -451,7 +457,7 @@ export const SolicitacoesWidget: React.FC<Props> = ({ vendedorId, rotaId, lang =
             pode estar aprovada e a venda pendente já resolvida. */}
         {item.status === 'APROVADO'
           && item.documento_para_registrar
-          && (item.tipo_solicitacao !== 'VENDA_EXCEDE_LIMITE' || item.vp_status === 'APROVADO') && (
+          && (!['VENDA_EXCEDE_LIMITE', 'VENDA_TAXA_ZERO'].includes(item.tipo_solicitacao) || item.vp_status === 'APROVADO') && (
           <View style={S.docBox}>
             <View style={S.docInfo}>
               <Text style={S.docLabel}>

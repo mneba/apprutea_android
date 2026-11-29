@@ -85,7 +85,9 @@ export function useNovaVendaConfig({ vendedorId, rotaId }: UseNovaVendaConfigPar
           setTaxasPermitidas([5, 10, 15, 20, 25]);
         } else {
           setTaxasLivre(false);
-          const taxas = data.map((r: any) => Number(r.taxa)).filter((t: number) => t > 0);
+          // 0% é taxa válida quando o admin a pôs na lista (27/11/2026). Antes o
+          // filtro `t > 0` a escondia dos botões.
+          const taxas = data.map((r: any) => Number(r.taxa)).filter((t: number) => Number.isFinite(t) && t >= 0);
           if (taxas.length > 0) setTaxasPermitidas(taxas);
         }
       } else {

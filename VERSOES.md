@@ -291,3 +291,6 @@ campo mostra nao mapeia para nada.
 - **1.4.50** - 2026-11-25 00:00 - `src/screens/NovaVendaScreen.tsx`
 - **1.4.51** - 2026-11-25 00:41 - `src/contexts/AuthContext.tsx`
 - **1.4.52** - 2026-11-25 00:41 - `src/screens/PerfilScreen.tsx`
+- **1.4.53** - 2026-11-27 23:50 - `src/hooks/useNovaVendaConfig.ts`
+- **1.4.54** - 2026-11-27 23:50 - `src/components/SolicitacoesWidget.tsx`
+- **1.4.55** - 2026-11-27 23:50 - `src/screens/LiquidacaoScreen.tsx`

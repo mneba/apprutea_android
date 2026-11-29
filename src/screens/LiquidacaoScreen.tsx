@@ -20,6 +20,8 @@ const TIPO_SOLICITACAO_ROTULO: Record<string, { pt: string; es: string }> = {
   VENDA_EXCEDE_LIMITE:       { pt: 'Venda acima do limite',     es: 'Venta sobre el límite' },
   RENOVACAO_EXCEDE_LIMITE:   { pt: 'Renovação acima do limite', es: 'Renovación sobre el límite' },
   RENOVACAO_EXCEDE_ANTERIOR: { pt: 'Renovação acima do último', es: 'Renovación sobre el anterior' },
+  VENDA_TAXA_ZERO:           { pt: 'Venda a 0% de juros',        es: 'Venta al 0% de interés' },
+  RENOVACAO_TAXA_ZERO:       { pt: 'Empréstimo a 0% de juros',   es: 'Préstamo al 0% de interés' },
   DESPESA_EXCEDE_LIMITE:     { pt: 'Despesa acima do limite',   es: 'Gasto sobre el límite' },
   RECEITA_EXCEDE_LIMITE:     { pt: 'Receita acima do limite',   es: 'Ingreso sobre el límite' },
   ESTORNO_PAGAMENTO:         { pt: 'Estorno de pagamento',      es: 'Reverso de pago' },
