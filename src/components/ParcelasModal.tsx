@@ -3,10 +3,12 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from './texto';
 import { useAuth } from '../contexts/AuthContext';
-import { useTrabalhaCredito } from '../hooks/useTrabalhaCredito';
+import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
+import ListaVisitas from './ListaVisitas';
 import { parcelasPagasEquivalentes, fracaoBr, preenchimentoParcelas } from '../utils/creditoEmTela';
 import AnexosLista from './AnexosLista';
 import { moeda, data, dataAno2Hora, diaMes, hora, numeroBr } from '../utils/formato';
+import { parcelaAtrasada, saldoEfetivoParcelas } from '../utils/atraso';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -134,6 +136,9 @@ interface ParcelasModalProps {
   jaRenovado?: boolean;
   /** Só com o empréstimo QUITADO. */
   onRenovar?: () => void;
+  /** Cliente SUSPENSO: a tela vira só consulta, sem Pagar, Estornar nem
+   *  Renovar (Julio, 30/11/2026). O banco também recusa. */
+  suspenso?: boolean;
   onAbrirFicha?: () => void;
   // Opcional: mapa parcela_id → lista de pagamentos individuais
   // Quando fornecido, cada parcela vira toque que abre o popup de detalhes
@@ -182,12 +187,14 @@ interface DetalhesPopupProps {
   enviadoPorNome?: string | null;
   /** Data operacional (YYYY-MM-DD) — base para decidir o que está vencido. */
   dataOperacional: string;
+  /** Atrasada pela régua com crédito abatido (utils/atraso), decidida pela tela. */
+  atrasada?: boolean;
   t: ParcelasModalProps['t'];
 }
 
 function DetalhesPopup({
   visible, onClose, parcela, pagamentos, clienteId, lang,
-  podeAnexar = true, enviadoPor, enviadoPorNome, dataOperacional, t,
+  podeAnexar = true, enviadoPor, enviadoPorNome, dataOperacional, atrasada, t,
 }: DetalhesPopupProps) {
   const mostrarCredito = useTrabalhaCredito();
   // Comprovantes abrem sob demanda, um pagamento por vez: a lista de anexos
@@ -219,8 +226,10 @@ function DetalhesPopup({
   // Vencida se ficou para trás do DIA OPERACIONAL — não pelo status, que o
   // trigger grava comparando com CURRENT_DATE. Ver a nota extensa na lista,
   // mais abaixo.
-  const isVencida = !isPago && !isParcial && !!parcela.data_vencimento
-    && String(parcela.data_vencimento).substring(0, 10) < dataOperacional;
+  // E o crédito parado não a cobre (utils/atraso, 30/11/2026) — quem decide é
+  // a tela, que tem todas as parcelas; sem a prop, a régua antiga.
+  const isVencida = !isPago && !isParcial && (atrasada ?? (!!parcela.data_vencimento
+    && String(parcela.data_vencimento).substring(0, 10) < dataOperacional));
   const temPagamentoParcial = !isPago && valorPago > 0;
   const isAutoQuitacao = (parcela.observacoes || '').includes('[AUTO-QUITAÇÃO]');
 
@@ -603,6 +612,8 @@ const TX = {
   'pt-BR': {
     emprestimo: 'Empréstimo', recebido: 'Recebido', restante: 'Restante',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagas`,
+    parcelasDe: (a: number | string, b: number) => `${a} de ${b} parcelas`,
+    vistaVisitas: 'Visitas', vistaParcelas: 'Parcelas',
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 's'}`,
     creditoDisp: 'Crédito disponível',
     hojeRecebido: 'Recebido hoje',
@@ -629,6 +640,8 @@ const TX = {
   es: {
     emprestimo: 'Préstamo', recebido: 'Recibido', restante: 'Restante',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagadas`,
+    parcelasDe: (a: number | string, b: number) => `${a} de ${b} cuotas`,
+    vistaVisitas: 'Visitas', vistaParcelas: 'Cuotas',
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 'es'}`,
     creditoDisp: 'Crédito disponible',
     hojeRecebido: 'Recibido hoy',
@@ -660,20 +673,34 @@ const dinheiroDe = (pp: PagamentoDetalhe) => num(pp.valor_pago_total) - num(pp.v
 export default function ParcelasModal({
   visible, onClose, clienteModal, parcelasModal, loadingParcelas,
   creditoDisponivel, liqId, isViz, lang = 'pt-BR',
-  dataOperacional, emprestimo, jaRenovado = false,
+  dataOperacional, emprestimo, jaRenovado = false, suspenso = false,
   onPagar, onEstornar, onRenovar, onAbrirFicha, pagamentosDetalhados, t,
 }: ParcelasModalProps) {
   const { vendedor } = useAuth();
   const mostrarCredito = useTrabalhaCredito();
+  // Rota com "Parcelas por visita" (04/12/2026): a lista abre em Visitas. A
+  // de Parcelas segue a um toque — é nela que se abre a parcela e se anexa
+  // comprovante.
+  const porVisita = useParcelasPorVisita();
+  const [vista, setVista] = useState<'visitas' | 'parcelas'>('visitas');
+  const verVisitas = porVisita && vista === 'visitas';
   const [parcelaDetalhes, setParcelaDetalhes] = useState<ParcelaModal | null>(null);
   const tx = TX[lang] || TX['pt-BR'];
 
   const empStatus = String(emprestimo?.status || clienteModal?.emprestimo_status || '').toUpperCase();
   const encerrado = ['QUITADO', 'RENEGOCIADO', 'CANCELADO'].includes(empStatus);
-  // Botão só com dia aberto e fora do modo visualização.
-  const podeAgir = !!liqId && !isViz;
+  // Botão só com dia aberto e fora do modo visualização. Suspenso: só consulta.
+  const podeAgir = !!liqId && !isViz && !suspenso;
 
   const vivas = parcelasModal.filter(p => p.status !== 'CANCELADO');
+  // Saldo de cada parcela com o crédito parado abatido (utils/atraso,
+  // 30/11/2026): parcela vencida que o pago a mais já cobre não é atraso.
+  const efetivoParc = saldoEfetivoParcelas(parcelasModal.map(p => ({
+    chave: p.parcela_id, numero_parcela: p.numero_parcela, data_vencimento: p.data_vencimento,
+    status: p.status, valor_saldo: p.valor_saldo, saldo_excedente: p.saldo_excedente,
+  })));
+  const atrasadaParc = (p: ParcelaModal) => parcelaAtrasada(efetivoParc,
+    { chave: p.parcela_id, data_vencimento: p.data_vencimento }, dataOperacional);
   const pagsVivos = (id: string) => (pagamentosDetalhados?.get(id) || []).filter(pp => !pp.estornado);
   const pagsHoje = (id: string) => (liqId ? pagsVivos(id).filter(pp => pp.liquidacao_id === liqId) : []);
 
@@ -792,8 +819,7 @@ export default function ParcelasModal({
   // abaixo, com `<`: no dia do vencimento está no prazo. A parcial conta:
   // aqui a pergunta é se ficou dinheiro para trás.
   const temVencida = !!dataOperacional && ordenadas.some(p =>
-    p.status !== 'PAGO' && !!p.data_vencimento
-    && String(p.data_vencimento).substring(0, 10) < dataOperacional);
+    p.status !== 'PAGO' && atrasadaParc(p));
   const rotuloStatus = (empStatus === 'ATIVO' || empStatus === 'VENCIDO')
     ? (temVencida ? tx.status.VENCIDO : '')
     : tx.status[empStatus];
@@ -802,7 +828,7 @@ export default function ParcelasModal({
     rotuloStatus,
   ].filter(Boolean).join(' · ');
 
-  const mostrarRenovar = empStatus === 'QUITADO' && !!onRenovar;
+  const mostrarRenovar = empStatus === 'QUITADO' && !!onRenovar && !suspenso;
   const renovarOff = jaRenovado || !podeAgir;
 
   const renderLinha = (p: ParcelaModal, idx: number) => {
@@ -812,8 +838,7 @@ export default function ParcelasModal({
     const parcial = !pago && !cancelada && vPago > 0;
     // Vencida pela DATA OPERACIONAL, nunca pelo status persistido (o gatilho
     // grava contra CURRENT_DATE). `<`: a que vence no próprio dia está no prazo.
-    const vencida = !pago && !parcial && !cancelada && !!p.data_vencimento
-      && String(p.data_vencimento).substring(0, 10) < dataOperacional;
+    const vencida = !pago && !parcial && !cancelada && atrasadaParc(p);
     const hojePags = pagsHoje(p.parcela_id);
     const pagaHoje = hojePags.length > 0;
     const multi = hojePags.some(pp => !!pp.operacao_id && opMulti(pp.operacao_id));
@@ -926,6 +951,16 @@ export default function ParcelasModal({
               ) : (
                 <>
                   {/* Resumo */}
+                  {suspenso && (
+                    <View style={R.suspenso}>
+                      <Text style={R.suspensoTx}>
+                        {lang === 'es'
+                          ? 'Cliente suspendido: solo consulta, sin pagos ni operaciones.'
+                          : 'Cliente suspenso: só consulta, sem pagamento nem operação.'}
+                      </Text>
+                    </View>
+                  )}
+
                   {emprestimo && (
                     <View style={R.topo}>
                       <View style={R.topoLinha}>
@@ -952,7 +987,11 @@ export default function ParcelasModal({
                       </View>
                       <View style={R.topoRodape}>
                         <Text style={R.topoRodapeTx}>
-                          {!mostrarCredito && pagasEquiv != null
+                          {porVisita
+                            // Modo visita: "pagas" é palavra do placar (visitas);
+                            // aqui a conta é de PARCELAS, com o nome escrito.
+                            ? tx.parcelasDe(!mostrarCredito && pagasEquiv != null ? fracaoBr(pagasEquiv) : qtdPagas, qtdTotal)
+                            : !mostrarCredito && pagasEquiv != null
                             ? tx.pagas(fracaoBr(pagasEquiv), qtdTotal)
                             : `${tx.pagas(qtdPagas, qtdTotal)}${qtdParciais > 0 ? ` · ${tx.parciais(qtdParciais)}` : ''}`}
                         </Text>
@@ -1024,12 +1063,38 @@ export default function ParcelasModal({
                     </View>
                   )}
 
-                  {/* Lista */}
-                  <View style={R.lista}>
-                    {[...parcelasModal]
-                      .sort((a, b) => a.numero_parcela - b.numero_parcela)
-                      .map((p, i) => renderLinha(p, i))}
-                  </View>
+                  {/* Lista: por visita ou por parcela */}
+                  {porVisita && (
+                    <View style={R.vistas}>
+                      {(['visitas', 'parcelas'] as const).map(k => (
+                        <TouchableOpacity
+                          key={k}
+                          style={[R.vistaBtn, vista === k && R.vistaBtnOn]}
+                          onPress={() => setVista(k)}
+                        >
+                          <Text style={[R.vistaTx, vista === k && R.vistaTxOn]}>
+                            {k === 'visitas' ? tx.vistaVisitas : tx.vistaParcelas}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                  {verVisitas && clienteModal?.emprestimo_id ? (
+                    <ListaVisitas
+                      emprestimoId={clienteModal.emprestimo_id}
+                      valorParcela={num(valorParcelaTipica)}
+                      mostrarCredito={mostrarCredito}
+                      lang={lang === 'es' ? 'es' : 'pt-BR'}
+                      chave={`${recebido}-${estornadosHoje.length}-${opsHoje.length}`}
+                      onPagar={idPagar && primeiraAberta ? () => onPagar(primeiraAberta) : undefined}
+                    />
+                  ) : (
+                    <View style={R.lista}>
+                      {[...parcelasModal]
+                        .sort((a, b) => a.numero_parcela - b.numero_parcela)
+                        .map((p, i) => renderLinha(p, i))}
+                    </View>
+                  )}
 
                   {mostrarRenovar && (
                     <TouchableOpacity
@@ -1059,6 +1124,7 @@ export default function ParcelasModal({
         }
         clienteId={clienteModal?.id || null}
         dataOperacional={dataOperacional}
+        atrasada={parcelaDetalhes ? atrasadaParc(parcelaDetalhes) : undefined}
         lang={lang}
         podeAnexar={!isViz}
         enviadoPor={vendedor?.user_id || null}
@@ -1074,6 +1140,8 @@ export default function ParcelasModal({
 // quebra no meio. Ver "No mobile, linha que não cede largura CORTA o número".
 
 const R = StyleSheet.create({
+  suspenso: { backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10 },
+  suspensoTx: { fontSize: 13, fontWeight: '700', color: '#B91C1C' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
   caixa: { width: '94%', maxHeight: '90%', backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
 
@@ -1126,6 +1194,11 @@ const R = StyleSheet.create({
   // O padding saiu da lista para a linha: o fundo pintado tem de ir de borda
   // a borda, e `overflow` recorta os cantos arredondados.
   lista: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, overflow: 'hidden' },
+  vistas: { flexDirection: 'row', gap: 6 },
+  vistaBtn: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#fff' },
+  vistaBtnOn: { backgroundColor: '#1E40AF', borderColor: '#1E40AF' },
+  vistaTx: { fontSize: 12, fontWeight: '600', color: '#374151' },
+  vistaTxOn: { color: '#fff' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10 },
   fundo: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
   fundoPago: { backgroundColor: '#ECFDF5' },

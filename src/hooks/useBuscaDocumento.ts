@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import type { Lang } from '../constants/novaVendaConstants';
 import { supabase } from '../services/supabase';
+import { atrasoDoEmprestimo } from '../utils/atraso';
 
 // ============================================================
 // HOOK: Busca por documento + detecção de tipo de empréstimo
@@ -101,15 +102,18 @@ export function useBuscaDocumento({
       if (typeof hojeRota === 'string') dia = hojeRota.substring(0, 10);
     }
     if (!dia) return false;
-    const { data: parcAtrasadas } = await supabase
+    // Todas as parcelas: o crédito parado mora nas pagas e abate o vencido
+    // (utils/atraso, 30/11/2026). Quem pagou tudo o que venceu não está em
+    // atraso, mesmo com a parcela seguinte ainda com saldo.
+    const { data: parcs } = await supabase
       .from('emprestimo_parcelas')
-      .select('id')
-      .eq('emprestimo_id', emprestimoId)
-      .lt('data_vencimento', dia)
-      .neq('status', 'PAGO')
-      .neq('status', 'CANCELADO')
-      .limit(1);
-    return !!(parcAtrasadas && parcAtrasadas.length > 0);
+      .select('id, numero_parcela, data_vencimento, status, valor_saldo, saldo_excedente')
+      .eq('emprestimo_id', emprestimoId);
+    const lista = (parcs || []).map((p: any) => ({
+      chave: p.id, numero_parcela: p.numero_parcela, data_vencimento: p.data_vencimento,
+      status: p.status, valor_saldo: p.valor_saldo, saldo_excedente: p.saldo_excedente,
+    }));
+    return atrasoDoEmprestimo(lista, dia).vencidas > 0;
   };
 
   // -----------------------------------------------------------

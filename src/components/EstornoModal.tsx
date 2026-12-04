@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from './texto';
 import { Language } from '../contexts/LiquidacaoContext';
-import { useTrabalhaCredito } from '../hooks/useTrabalhaCredito';
+import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 import { data as fmtData, moeda } from '../utils/formato';
 
 const fmt = (v: number) => moeda(v);
@@ -121,6 +121,10 @@ export default function EstornoModal({
 }: EstornoModalProps) {
   // Rota sem crédito à vista: a linha do crédito devolvido some; fica o dinheiro.
   const mostrarCredito = useTrabalhaCredito();
+  // Rota com "Parcelas por visita": o estorno não diz QUAL parcela (o vendedor
+  // pensa na visita, e o pagamento caiu na mais antiga em aberto). Diz o
+  // recebimento e o valor dele.
+  const porVisita = useParcelasPorVisita();
   const varios = recebimentos.length > 1;
   const escolhido = varios ? recebimentos.find((r) => r.operacao_id === operacaoEscolhida) : null;
   const faltaEscolher = varios && !escolhido;
@@ -138,9 +142,15 @@ export default function EstornoModal({
           {parcela && (
             <>
               <View style={S.estInfo}>
-                <Text style={S.estInfoParcela}>{t.parcela} {parcela.numero_parcela}</Text>
+                <Text style={S.estInfoParcela}>
+                  {porVisita ? (lang === 'es' ? 'Cobro' : 'Recebimento') : `${t.parcela} ${parcela.numero_parcela}`}
+                </Text>
                 <Text style={S.estInfoCliente}>{clienteNome}</Text>
-                <Text style={S.estInfoValor}>{t.pago} {fmt(parcela.valor_pago || parcela.valor_parcela)}</Text>
+                <Text style={S.estInfoValor}>
+                  {t.pago} {fmt(porVisita
+                    ? (escolhido?.valor ?? recebimentos[0]?.valor ?? (parcela.valor_pago || parcela.valor_parcela))
+                    : (parcela.valor_pago || parcela.valor_parcela))}
+                </Text>
                 {varios && (
                   <Text style={S.estInfoDetalhe}>
                     {lang === 'es' ? 'Se deshará' : 'Será desfeito'}: {escolhido ? fmt(escolhido.valor) : '—'}

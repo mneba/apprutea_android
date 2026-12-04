@@ -153,6 +153,10 @@ export interface SituacaoEmprestimo {
   saldo: number;
   proximoVencimento: string | null;
   totalParcelas: number;
+  /** Para "Parcelas pagas" no modo visita (04/12/2026). */
+  valorTotal: number;
+  valorParcela: number;
+  parcelasPagas: number;
 }
 
 /**
@@ -169,7 +173,7 @@ export interface SituacaoEmprestimo {
 export async function buscarSituacao(emprestimoId: string): Promise<SituacaoEmprestimo> {
   const { data: emp } = await supabase
     .from('emprestimos')
-    .select('valor_saldo, numero_parcelas')
+    .select('valor_saldo, numero_parcelas, valor_total, valor_parcela')
     .eq('id', emprestimoId)
     .maybeSingle();
 
@@ -182,9 +186,18 @@ export async function buscarSituacao(emprestimoId: string): Promise<SituacaoEmpr
     .limit(1)
     .maybeSingle();
 
+  const { count: pagas } = await supabase
+    .from('emprestimo_parcelas')
+    .select('id', { count: 'exact', head: true })
+    .eq('emprestimo_id', emprestimoId)
+    .eq('status', 'PAGO');
+
   return {
     saldo: Number((emp as any)?.valor_saldo || 0),
     totalParcelas: Number((emp as any)?.numero_parcelas || 0),
     proximoVencimento: (proxima as any)?.data_vencimento || null,
+    valorTotal: Number((emp as any)?.valor_total || 0),
+    valorParcela: Number((emp as any)?.valor_parcela || 0),
+    parcelasPagas: Number(pagas || 0),
   };
 }

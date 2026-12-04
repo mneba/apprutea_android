@@ -11,6 +11,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLiquidacaoContext } from '../contexts/LiquidacaoContext';
 import { diasAtraso as calcAtraso, diasCobrancaEntre, type ConfigCobranca } from '../utils/diasCobranca';
 import { dataAno2, dataAno2Hora } from '../utils/formato';
+import { atrasoDoEmprestimo, parcelaAtrasada, saldoEfetivoParcelas, type ParcelaParaAtraso } from '../utils/atraso';
+import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
+import ListaVisitas from './ListaVisitas';
 
 // ==================== TIPOS ====================
 interface ClienteInfo {
@@ -84,7 +87,7 @@ const T = {
     valorPrincipal: 'Principal', valorTotal: 'Total', valorPago: 'Pago', saldo: 'Saldo',
     taxa: 'Taxa', parcelas: 'Parcelas', frequencia: 'Frequência', data: 'Data',
     proxVencimento: 'Próximo Vencimento', pagas: 'Pagas', vencidas: 'Vencidas',
-    progresso: 'Progresso', verParcelas: 'Ver Parcelas', fecharParcelas: 'Fechar Parcelas',
+    progresso: 'Progresso', verParcelas: 'Ver Parcelas', fecharParcelas: 'Fechar Parcelas', verVisitas: 'Ver visitas', fecharVisitas: 'Fechar visitas',
     semEmprestimo: 'Nenhum empréstimo ativo', semHistorico: 'Nenhum empréstimo anterior',
     carregando: 'Carregando...', ligar: 'Ligar',
     ativo: 'ATIVO', quitado: 'QUITADO', cancelado: 'CANCELADO', renegociado: 'RENEGOCIADO',
@@ -116,7 +119,7 @@ const T = {
     valorPrincipal: 'Principal', valorTotal: 'Total', valorPago: 'Pagado', saldo: 'Saldo',
     taxa: 'Tasa', parcelas: 'Cuotas', frequencia: 'Frecuencia', data: 'Fecha',
     proxVencimento: 'Próximo Vencimiento', pagas: 'Pagadas', vencidas: 'Vencidas',
-    progresso: 'Progreso', verParcelas: 'Ver Cuotas', fecharParcelas: 'Cerrar Cuotas',
+    progresso: 'Progreso', verParcelas: 'Ver Cuotas', fecharParcelas: 'Cerrar Cuotas', verVisitas: 'Ver visitas', fecharVisitas: 'Cerrar visitas',
     semEmprestimo: 'Ningún préstamo activo', semHistorico: 'Ningún préstamo anterior',
     carregando: 'Cargando...', ligar: 'Llamar',
     ativo: 'ACTIVO', quitado: 'LIQUIDADO', cancelado: 'CANCELADO', renegociado: 'RENEGOCIADO',
@@ -223,6 +226,10 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
   const t = T[lang];
   const navigation = useNavigation<any>();
   const { vendedor } = useAuth();
+  // Rota com "Parcelas por visita" (04/12/2026): o card mostra as visitas.
+  // A lista por parcela continua na tela de Parcelas, a um toque.
+  const porVisita = useParcelasPorVisita();
+  const mostrarCredito = useTrabalhaCredito();
   const [aba, setAba] = useState<Aba>('pessoais');
   const [loading, setLoading] = useState(false);
   const [empAtivos, setEmpAtivos] = useState<Emprestimo[]>([]);
@@ -502,17 +509,23 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
       // vence no próprio dia operacional ainda está no prazo.
       if (ativos.length > 0) {
         const empIds = ativos.map(e => e.id);
-        const { data: parcAtrasadas } = await supabase
+        // Todas as parcelas, inclusive as pagas: o crédito parado mora nelas
+        // e abate o vencido (utils/atraso, 30/11/2026).
+        const { data: parcsAtraso } = await supabase
           .from('emprestimo_parcelas')
-          .select('emprestimo_id')
-          .in('emprestimo_id', empIds)
-          .lt('data_vencimento', dataRefAtrasoRef.current)
-          .neq('status', 'PAGO')
-          .neq('status', 'CANCELADO');
+          .select('id, emprestimo_id, numero_parcela, data_vencimento, status, valor_saldo, saldo_excedente')
+          .in('emprestimo_id', empIds);
 
+        const listas = new Map<string, ParcelaParaAtraso[]>();
+        (parcsAtraso || []).forEach((p: any) => {
+          const l = listas.get(p.emprestimo_id) || [];
+          l.push({ chave: p.id, numero_parcela: p.numero_parcela, data_vencimento: p.data_vencimento,
+                   status: p.status, valor_saldo: p.valor_saldo, saldo_excedente: p.saldo_excedente });
+          listas.set(p.emprestimo_id, l);
+        });
         const porEmp = new Map<string, number>();
-        (parcAtrasadas || []).forEach(p => {
-          porEmp.set(p.emprestimo_id, (porEmp.get(p.emprestimo_id) || 0) + 1);
+        listas.forEach((l, empId) => {
+          porEmp.set(empId, atrasoDoEmprestimo(l, dataRefAtrasoRef.current).vencidas);
         });
         ativos.forEach(e => {
           // Sem ` || e.status === 'VENCIDO'`: o status do empréstimo vem da
@@ -624,7 +637,7 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
       const { data } = await supabase
         .from('emprestimo_parcelas')
         .select(`
-          id, numero_parcela, valor_parcela, valor_pago, valor_saldo,
+          id, numero_parcela, valor_parcela, valor_pago, valor_saldo, saldo_excedente,
           data_vencimento, status, dias_atraso,
           pagamentos_parcelas(
             valor_pago_total, valor_credito_gerado, valor_credito_usado, forma_pagamento, created_at, estornado,
@@ -708,6 +721,9 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
   if (!cliente) return null;
 
   const cli = clienteCompleto || cliente;
+  // Suspenso fica só para consulta: sem Operações nem pedido de renegociação
+  // (Julio, 30/11/2026). O banco também recusa pagamento e renegociação.
+  const clienteSuspenso = String((cli as any)?.status || '').toUpperCase() === 'SUSPENSO';
 
   // ⭐ Enviar solicitação de autorização (RENEGOCIACAO ou EMPRESTIMO_ADICIONAL)
   const enviarSolicitacao = async () => {
@@ -1136,6 +1152,11 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
     const cor = corStatus[emp.status] || corStatus.PENDENTE;
     const pct = emp.numero_parcelas > 0 ? Math.round((emp.parcelas_pagas / emp.numero_parcelas) * 100) : 0;
     const parcs = parcelas.get(emp.id) || [];
+    // Saldo de cada parcela com o crédito parado abatido (utils/atraso).
+    const efetivoParcs = saldoEfetivoParcelas(parcs.map((p: any) => ({
+      chave: p.id, numero_parcela: p.numero_parcela, data_vencimento: p.data_vencimento,
+      status: p.status, valor_saldo: p.valor_saldo, saldo_excedente: p.saldo_excedente,
+    })));
     // ⭐ Dinheiro real recebido no empréstimo = soma do (valor_pago − crédito
     // usado) de cada parcela. O emp.valor_pago (total_pago) infla com crédito;
     // este reflete o dinheiro que o vendedor efetivamente recebeu.
@@ -1201,7 +1222,9 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
           <View style={S.empExpandBtn}>
             <Ionicons name={isExp ? 'chevron-up' : 'chevron-down'} size={15} color="#2563EB" />
             <Text style={S.empExpandTx}>
-              {isExp ? t.fecharParcelas : `${t.verParcelas} (${emp.numero_parcelas})`}
+              {porVisita
+                ? (isExp ? t.fecharVisitas : t.verVisitas)
+                : (isExp ? t.fecharParcelas : `${t.verParcelas} (${emp.numero_parcelas})`)}
             </Text>
           </View>
         </TouchableOpacity>
@@ -1222,7 +1245,7 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
 
         {/* ⭐ Botão Renegociar / Solicitar / Aguardando — granular por empréstimo */}
         {(() => {
-          if (somenteLeitura || !cliente || !onRenegociar) return null;
+          if (somenteLeitura || clienteSuspenso || !cliente || !onRenegociar) return null;
           
           const permiteReneg = clienteCompleto?.permite_renegociacao === true 
             || clienteCompleto?.permite_renegociacao === 'true';
@@ -1364,7 +1387,16 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
             )}
 
             {/* Parcelas */}
-            {loadingParcelas === emp.id ? (
+            {porVisita ? (
+              <View style={S.parcelasBox}>
+                <ListaVisitas
+                  emprestimoId={emp.id}
+                  valorParcela={Number(parcs[0]?.valor_parcela) || (emp.numero_parcelas > 0 ? emp.valor_total / emp.numero_parcelas : 0)}
+                  mostrarCredito={mostrarCredito}
+                  lang={lang === 'es' ? 'es' : 'pt-BR'}
+                />
+              </View>
+            ) : loadingParcelas === emp.id ? (
               <ActivityIndicator size="small" color="#3B82F6" style={{ marginTop: 12 }} />
             ) : parcs.length > 0 ? (
               <View style={S.parcelasBox}>
@@ -1384,14 +1416,15 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
                     soma visual deixava de fechar com o total do empréstimo. */}
                 {parcs.map(p => {
                   const isPago = p.status === 'PAGO';
+                  // ⚠ E o crédito parado não a cobre (utils/atraso, 30/11/2026):
+                  // paga a mais em outra parcela, ela não está atrasada.
                   const isParcial = p.status === 'PARCIAL';
                   // ⚠ VENCIDA sai da DATA OPERACIONAL, nunca do status: o
                   // gatilho grava `emprestimo_parcelas.status` contra
                   // CURRENT_DATE, que é UTC, e é UM valor só para o vendedor
                   // que opera 25/08 e para quem olha hoje. `<` e não `<=`:
                   // parcela que vence no próprio dia operacional está no prazo.
-                  const isVencida = !isPago && !!p.data_vencimento
-                    && p.data_vencimento.substring(0, 10) < dataRefAtraso;
+                  const isVencida = !isPago && parcelaAtrasada(efetivoParcs, { chave: p.id, data_vencimento: p.data_vencimento }, dataRefAtraso);
                   // São DUAS palavras só — "Pago" e "Não pago" —, e a cor
                   // carrega o resto: vermelho para vencida, âmbar para parcial,
                   // cinza para quem ainda está no prazo. O cobrador não perde o
@@ -1433,7 +1466,7 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
         {/* ⭐ O GATILHO. Um botão, um popup — ver o bloco das operações no
             escopo do componente. Sem nenhuma opção disponível ele não aparece,
             em vez de abrir um menu vazio. */}
-        {opcoesOps.length > 0 && (
+        {!clienteSuspenso && opcoesOps.length > 0 && (
           <TouchableOpacity
             style={S.btnOperacoes}
             onPress={() => setOpsAberto(true)}

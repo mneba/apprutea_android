@@ -36,9 +36,10 @@ import {
   type ConfigRecibo,
   type DadosRecibo,
 } from '../services/recibo';
-import { useTrabalhaCredito } from '../hooks/useTrabalhaCredito';
+import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 import { mensagemErro } from '../utils/mensagemErro';
 import { moeda } from '../utils/formato';
+import { parcelasPagasEquivalentes, fracaoBr } from '../utils/creditoEmTela';
 
 type Idioma = 'pt-BR' | 'es';
 
@@ -51,6 +52,9 @@ const textos = {
     copiada: 'Mensagem copiada. Cole na conversa junto com a imagem.',
     erro: 'Não foi possível gerar o comprovante.',
     parcela: 'Parcela',
+    pagamentoDe: 'Pagamento de',
+    parcelasPagas: 'Parcelas pagas',
+    de: 'de',
     cliente: 'Cliente',
     data: 'Data',
     cobrador: 'Cobrador',
@@ -67,6 +71,9 @@ const textos = {
     copiada: 'Mensaje copiado. Péguelo en la conversación junto con la imagen.',
     erro: 'No se pudo generar el comprobante.',
     parcela: 'Cuota',
+    pagamentoDe: 'Pago del',
+    parcelasPagas: 'Cuotas pagadas',
+    de: 'de',
     cliente: 'Cliente',
     data: 'Fecha',
     cobrador: 'Cobrador',
@@ -113,11 +120,17 @@ interface Props {
 export default function ReciboPagamento({ visible, dados, idioma, onClose }: Props) {
   // Sem crédito à vista, o recibo diz só o dinheiro entregue.
   const mostrarCredito = useTrabalhaCredito();
+  // Rota com "Parcelas por visita" (04/12/2026): o recibo diz a DATA do
+  // pagamento, não QUAL parcela, e quantas parcelas já foram pagas.
+  const porVisita = useParcelasPorVisita();
   const t = textos[idioma] || textos['pt-BR'];
 
   const cupomRef = useRef<View>(null);
   const [config, setConfig] = useState<ConfigRecibo | null>(null);
-  const [situacao, setSituacao] = useState<{ saldo: number; proximo: string | null; total: number } | null>(null);
+  const [situacao, setSituacao] = useState<{
+    saldo: number; proximo: string | null; total: number;
+    valorTotal: number; valorParcela: number; pagas: number;
+  } | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [logoPronta, setLogoPronta] = useState(false);
@@ -137,7 +150,10 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
         ]);
         if (!vivo) return;
         setConfig(cfg);
-        setSituacao({ saldo: sit.saldo, proximo: sit.proximoVencimento, total: sit.totalParcelas });
+        setSituacao({
+          saldo: sit.saldo, proximo: sit.proximoVencimento, total: sit.totalParcelas,
+          valorTotal: sit.valorTotal, valorParcela: sit.valorParcela, pagas: sit.parcelasPagas,
+        });
         // Sem logo configurada não há o que esperar.
         setLogoPronta(!cfg.logoUrl);
       } catch (e) {
@@ -153,10 +169,20 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
   if (!visible || !dados) return null;
 
   const modelo = config?.modelo;
+  // "12,8 de 20": a mesma régua da tela (utils/creditoEmTela). Rota com
+  // crédito à vista conta parcelas inteiras, e o crédito vem em linha própria.
+  const equiv = situacao && !mostrarCredito
+    ? parcelasPagasEquivalentes(situacao.valorTotal, situacao.saldo, situacao.valorParcela, situacao.total)
+    : null;
+  const parcelasPagasTx = situacao?.total
+    ? `${equiv != null ? fracaoBr(equiv) : situacao.pagas} ${t.de} ${situacao.total}`
+    : '';
   const marcadores: DadosRecibo = {
     cliente: dados.clienteNome,
     valor_pago: fmt(dados.valorEspecie + dados.valorCredito),
-    parcela: situacao?.total ? `${dados.numeroParcela}/${situacao.total}` : String(dados.numeroParcela),
+    parcela: porVisita
+      ? parcelasPagasTx
+      : situacao?.total ? `${dados.numeroParcela}/${situacao.total}` : String(dados.numeroParcela),
     saldo: fmt(situacao?.saldo || 0),
     proximo_vencimento: fmtData(situacao?.proximo),
     data: fmtData(dados.dataOperacional),
@@ -240,10 +266,17 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
 
                 <View style={S.divisor} />
 
-                <Linha
-                  rotulo={`${t.parcela} ${marcadores.parcela}`}
-                  valor={fmt(dados.valorEspecie)}
-                />
+                {porVisita ? (
+                  <>
+                    <Linha rotulo={`${t.pagamentoDe} ${marcadores.data}`} valor={fmt(dados.valorEspecie)} />
+                    {!!parcelasPagasTx && <Linha rotulo={t.parcelasPagas} valor={parcelasPagasTx} />}
+                  </>
+                ) : (
+                  <Linha
+                    rotulo={`${t.parcela} ${marcadores.parcela}`}
+                    valor={fmt(dados.valorEspecie)}
+                  />
+                )}
                 {/* Crédito em linha própria: não é dinheiro que entrou agora, e
                     somá-lo ao pago faria o cliente ler que entregou mais do que
                     entregou. Ver `valor_saldo` em CLAUDE.md. */}

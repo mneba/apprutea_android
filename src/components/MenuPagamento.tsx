@@ -3,6 +3,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { moeda, data, limitarCasas } from '../utils/formato';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from './texto';
+import { useAuth } from '../contexts/AuthContext';
+import { useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -127,6 +129,11 @@ export default function MenuPagamento({
   valorTotalEmprestimo = 0,
   t,
 }: MenuPagamentoProps) {
+  // Rota com "Parcelas por visita" (04/12/2026): o cabeçalho não diz QUAL
+  // parcela. O vendedor pensa na visita de hoje e o pagamento cai na mais
+  // antiga em aberto — "Parcela 3" quando ele acha que é a 4 é o engano.
+  const porVisita = useParcelasPorVisita();
+  const { idioma } = useAuth();
   const [opcao, setOpcao] = useState<OpcaoRadio>(null);
   const [valorLivre, setValorLivre] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -255,7 +262,11 @@ export default function MenuPagamento({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={S.cliente} numberOfLines={1}>{clienteNome}</Text>
-                <Text style={S.sub}>{t.parcela} {parcela.numero_parcela} · {parcela.numero_parcela}/{totalParcelas}</Text>
+                <Text style={S.sub}>
+                  {porVisita
+                    ? (idioma === 'es' ? 'Cobro de hoy' : 'Recebimento de hoje')
+                    : `${t.parcela} ${parcela.numero_parcela} · ${parcela.numero_parcela}/${totalParcelas}`}
+                </Text>
               </View>
               {/* Fechar explícito. Tocar fora e arrastar a folha já fechavam,
                   mas nenhum dos dois é visível — quem não conhece o gesto

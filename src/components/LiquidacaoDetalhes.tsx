@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, FlatList, Image, Modal, Platform, ScrollView, Share, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from './texto';
 import { useLiquidacaoContext } from '../contexts/LiquidacaoContext';
-import { useTrabalhaCredito } from '../hooks/useTrabalhaCredito';
+import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 import { supabase } from '../services/supabase';
 import { mensagemErro } from '../utils/mensagemErro';
 import { moeda, data, dataHora, hora } from '../utils/formato';
@@ -215,6 +215,9 @@ export function ModalExtrato({ visible, onClose, liquidacaoId, caixaInicial: cai
   // Sem crédito à vista, as frases de crédito saem do extrato; o DINHEIRO de
   // cada linha já é líquido dele, então os totais não mudam.
   const mostrarCredito = useTrabalhaCredito();
+  // Rota com "Parcelas por visita" (04/12/2026): o extrato não diz QUAL
+  // parcela — o pagamento cai na mais antiga, não na "da visita". Diz quantas.
+  const porVisita = useParcelasPorVisita();
   const nav = useNavigation<any>();
   const t = i18n[lang];
   const [registros, setRegistros] = useState<any[]>([]);
@@ -797,22 +800,28 @@ export function ModalExtrato({ visible, onClose, liquidacaoId, caixaInicial: cai
       if (valorParcela <= 0) continue;
       const acumulado = parseFloat(ult.valor_pago_total || 0);
       if (acumulado < valorParcela - 0.005) {
-        partes.push(L(`parcela ${n} parcial: faltam ${fmt(valorParcela - acumulado)}`,
-                      `cuota ${n} parcial: faltan ${fmt(valorParcela - acumulado)}`));
+        partes.push(porVisita
+          ? L(`parcial: faltam ${fmt(valorParcela - acumulado)}`, `parcial: faltan ${fmt(valorParcela - acumulado)}`)
+          : L(`parcela ${n} parcial: faltam ${fmt(valorParcela - acumulado)}`,
+              `cuota ${n} parcial: faltan ${fmt(valorParcela - acumulado)}`));
         continue;
       }
       if (parseFloat(pri.valor_credito_usado || 0) > 0) continue;
       const jaTinha = parseFloat(pri.valor_pago_total || 0) - parseFloat(pri.valor_pago_atual || 0);
       if (jaTinha > 0.005) {
-        partes.push(L(`completou a parcela ${n} (já tinha ${fmt(jaTinha)})`,
-                      `completó la cuota ${n} (ya tenía ${fmt(jaTinha)})`));
+        partes.push(porVisita
+          ? L(`completou uma parcela (já tinha ${fmt(jaTinha)})`, `completó una cuota (ya tenía ${fmt(jaTinha)})`)
+          : L(`completou a parcela ${n} (já tinha ${fmt(jaTinha)})`,
+              `completó la cuota ${n} (ya tenía ${fmt(jaTinha)})`));
       }
     }
     return partes.join(' · ');
   };
   const linhasCobranca: LinhaCob[] = (() => {
     const subParcelas = (nums: number[]) =>
-      nums.length === 1 ? `${L('parcela', 'cuota')} ${nums[0]}` : fraseParcelas(nums);
+      porVisita
+        ? `${nums.length} ${nums.length === 1 ? L('parcela', 'cuota') : L('parcelas', 'cuotas')}`
+        : nums.length === 1 ? `${L('parcela', 'cuota')} ${nums[0]}` : fraseParcelas(nums);
     const out: LinhaCob[] = recebimentos.map(rec => ({
       key: rec.key,
       nome: rec.nomeCliente,

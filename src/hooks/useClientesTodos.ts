@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../services/supabase';
+import { atrasoDoEmprestimo, type ParcelaParaAtraso } from '../utils/atraso';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -121,7 +122,7 @@ export default function useClientesTodos({ rotaId, dataOperacional, setOrdemRota
       const { data: allParcs } = empIdsAbertos.length > 0
         ? await supabase
             .from('emprestimo_parcelas')
-            .select('emprestimo_id, numero_parcela, valor_parcela, status, data_vencimento, saldo_excedente')
+            .select('id, emprestimo_id, numero_parcela, valor_parcela, valor_saldo, status, data_vencimento, saldo_excedente')
             .in('emprestimo_id', empIdsAbertos)
         : { data: [] as any[] };
 
@@ -168,6 +169,7 @@ export default function useClientesTodos({ rotaId, dataOperacional, setOrdemRota
       }>();
       // Montado na mesma passagem das parcelas — ver o comentário no topo.
       const creditoMapTodos = new Map<string, number>();
+      const parcPorEmp = new Map<string, ParcelaParaAtraso[]>();
       (allParcs || []).forEach((p: any) => {
         const excedente = parseFloat(p.saldo_excedente || 0);
         if (excedente > 0) {
@@ -185,15 +187,24 @@ export default function useClientesTodos({ rotaId, dataOperacional, setOrdemRota
         if (emAberto && (info.parcelaAtual === 0 || p.numero_parcela < info.parcelaAtual)) {
           info.parcelaAtual = p.numero_parcela;
         }
-        const venc = p.data_vencimento ? String(p.data_vencimento).substring(0, 10) : null;
-        const venceu = !!venc && venc < dataOperacional;
-        if (emAberto && venc && (!info.vencimentoMaisAntigo || venc < info.vencimentoMaisAntigo)) {
-          info.vencimentoMaisAntigo = venc;
-        }
-        if (emAberto && venceu) {
-          info.vencidas++;
-          info.totalVencido += (p.valor_parcela || 0);
-        }
+        // Vencidas, valor e vencimento mais antigo saem de utils/atraso, com o
+        // CRÉDITO PARADO abatido (30/11/2026): o pago a mais cobre as parcelas
+        // mais antigas primeiro, e só o que sobra é atraso. Antes, quem pagou
+        // tudo o que venceu aparecia atrasado (Adilson, 16.1 Fortuna).
+        let lista = parcPorEmp.get(p.emprestimo_id);
+        if (!lista) { lista = []; parcPorEmp.set(p.emprestimo_id, lista); }
+        lista.push({
+          chave: p.id, numero_parcela: p.numero_parcela, data_vencimento: p.data_vencimento,
+          status: p.status, valor_saldo: p.valor_saldo, saldo_excedente: p.saldo_excedente,
+        });
+      });
+      parcPorEmp.forEach((lista, empId) => {
+        const info = parcMap.get(empId);
+        if (!info) return;
+        const a = atrasoDoEmprestimo(lista, dataOperacional);
+        info.vencidas = a.vencidas;
+        info.totalVencido = a.valorVencido;
+        info.vencimentoMaisAntigo = a.vencimentoMaisAntigo;
       });
 
       // Monta clientes

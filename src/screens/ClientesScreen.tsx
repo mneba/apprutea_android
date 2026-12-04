@@ -733,6 +733,8 @@ export default function ClientesScreen({ navigation, route }: any) {
   // Tela de parcelas (layout C, 18/11/2026): resumo do topo e o Renovar.
   const [emprestimoResumoModal, setEmprestimoResumoModal] = useState<EmprestimoResumo | null>(null);
   const [jaRenovadoModal, setJaRenovadoModal] = useState(false);
+  // Cliente da tela de Parcelas está SUSPENSO: ela vira só consulta (30/11/2026).
+  const [clienteSuspensoModal, setClienteSuspensoModal] = useState(false);
   const [telefoneModal, setTelefoneModal] = useState<string | null>(null);
   const [clienteModal, setClienteModal] = useState<{ id: string; nome: string; emprestimo_id: string; emprestimo_status?: string; saldo_emprestimo?: number } | null>(null);
   
@@ -1216,6 +1218,7 @@ export default function ClientesScreen({ navigation, route }: any) {
     setCreditoDisponivel(0);
     setEmprestimoResumoModal(null);
     setJaRenovadoModal(false);
+    setClienteSuspensoModal(false);
     setTelefoneModal(null);
     try {
       // Resumo do topo, "já renovado" e telefone (para o Renovar) numa onda só,
@@ -1228,7 +1231,7 @@ export default function ClientesScreen({ navigation, route }: any) {
           .eq('id', emprestimoId).single(),
         supabase.from('emprestimos').select('id')
           .eq('emprestimo_origem_id', emprestimoId).neq('status', 'CANCELADO').limit(1),
-        supabase.from('clientes').select('telefone_celular').eq('id', clienteId).maybeSingle(),
+        supabase.from('clientes').select('telefone_celular, status').eq('id', clienteId).maybeSingle(),
       ]);
       const emp: any = empRes.data;
       if (emp) {
@@ -1246,6 +1249,7 @@ export default function ClientesScreen({ navigation, route }: any) {
       }
       setJaRenovadoModal((sucRes.data || []).length > 0);
       setTelefoneModal((cliRes.data as any)?.telefone_celular || null);
+      setClienteSuspensoModal(String((cliRes.data as any)?.status || '').toUpperCase() === 'SUSPENSO');
 
       const { data: parcelas, error: errP } = await supabase.from('emprestimo_parcelas').select('id, emprestimo_id, numero_parcela, valor_parcela, valor_pago, valor_saldo, valor_multa, data_vencimento, data_pagamento, status, saldo_excedente, liquidacao_id, observacoes, ordem_visita_dia').eq('emprestimo_id', emprestimoId).order('numero_parcela', { ascending: true });
       if (errP) throw errP;
@@ -1535,6 +1539,14 @@ export default function ClientesScreen({ navigation, route }: any) {
   // Pagar cliente da aba "Todos": busca a próxima parcela em aberto e abre o menu
   const pagarClienteTodos = useCallback(async (cliente: any, emprestimo: any) => {
     if (!liqId) { Alert.alert(t.atencao, t.liquidacaoNecessaria); return; }
+    // Suspenso fica só para consulta (Julio, 30/11/2026). O card já esconde o
+    // Pagar; isto é a reserva, e o banco também recusa.
+    if (String(cliente?.status || '').toUpperCase() === 'SUSPENSO') {
+      Alert.alert(t.atencao, lang === 'es'
+        ? 'Cliente suspendido: no se pueden registrar pagos.'
+        : 'Cliente suspenso: não é possível registrar pagamento.');
+      return;
+    }
     try {
       // Primeira parcela em aberto (mais antiga não paga) do empréstimo
       const { data, error } = await supabase
@@ -1570,7 +1582,7 @@ export default function ClientesScreen({ navigation, route }: any) {
     } catch (e: any) {
       Alert.alert(t.erroGenerico, mensagemErro(e, 'Erro ao abrir pagamento'));
     }
-  }, [liqId, t, abrirPagamento]);
+  }, [liqId, t, lang, abrirPagamento]);
   // AÇÕES DO MENU DE PAGAMENTO (5 opções)
   // ═══════════════════════════════════════════════════════════════════
 
@@ -3781,6 +3793,7 @@ return (
         onEstornar={abrirEstorno}
         emprestimo={emprestimoResumoModal}
         jaRenovado={jaRenovadoModal}
+        suspenso={clienteSuspensoModal}
         onRenovar={clienteModal ? () => {
           // Mesmo destino do Renovar do card (aba Pagos).
           setModalParcelasVisible(false);

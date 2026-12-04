@@ -537,7 +537,8 @@ function ClienteCardTodos({
               Notas, Parcelas e Dados são navegação — mesmo peso entre si,
               discretos, abaixo. Antes os três disputavam atenção lado a lado
               e nada indicava qual era o principal. */}
-          {onPagar && (emp.status === 'ATIVO' || emp.status === 'VENCIDO') && (
+          {/* Suspenso: sem Pagar — fica só para consulta (Julio, 30/11/2026). */}
+          {onPagar && !suspenso && (emp.status === 'ATIVO' || emp.status === 'VENCIDO') && (
             <TouchableOpacity style={S.btPagarFull} onPress={() => onPagar(c, emp)} activeOpacity={0.85}>
               <Text style={S.btPagarFullTx}>{t.pagar || 'Pagar'}</Text>
             </TouchableOpacity>

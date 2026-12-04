@@ -4,6 +4,7 @@ import { Text, TextInput } from './texto';
 import { Language } from '../contexts/LiquidacaoContext';
 import { moeda } from '../utils/formato';
 import { ListaRecebimentos, RecebimentoEstorno } from './EstornoModal';
+import { useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 
 const fmt = (v: number) => moeda(v);
 
@@ -53,6 +54,8 @@ export default function AutorizacaoEstornoModal({
   lang,
   t,
 }: AutorizacaoEstornoModalProps) {
+  // Rota com "Parcelas por visita": diz o recebimento, não QUAL parcela.
+  const porVisita = useParcelasPorVisita();
   const varios = recebimentos.length > 1;
   const escolhido = varios ? recebimentos.find((r) => r.operacao_id === operacaoEscolhida) : null;
   const faltaEscolher = varios && !escolhido;
@@ -83,9 +86,15 @@ export default function AutorizacaoEstornoModal({
 
               {/* Info da parcela */}
               <View style={S.estInfo}>
-                <Text style={S.estInfoParcela}>{t.parcela} {parcela.numero_parcela}</Text>
+                <Text style={S.estInfoParcela}>
+                  {porVisita ? (lang === 'es' ? 'Cobro' : 'Recebimento') : `${t.parcela} ${parcela.numero_parcela}`}
+                </Text>
                 <Text style={S.estInfoCliente}>{clienteNome}</Text>
-                <Text style={S.estInfoValor}>{t.pago} {fmt(parcela.valor_pago || parcela.valor_parcela)}</Text>
+                <Text style={S.estInfoValor}>
+                  {t.pago} {fmt(porVisita
+                    ? (escolhido?.valor ?? recebimentos[0]?.valor ?? (parcela.valor_pago || parcela.valor_parcela))
+                    : (parcela.valor_pago || parcela.valor_parcela))}
+                </Text>
                 {varios && (
                   <Text style={S.estInfoCliente}>
                     {lang === 'es' ? 'Se pedirá deshacer' : 'Vai pedir para desfazer'}: {escolhido ? fmt(escolhido.valor) : '—'}
