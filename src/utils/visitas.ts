@@ -59,14 +59,16 @@ export interface ResumoVisitas {
 
 /**
  * O placar conta VISITAS, não linhas: uma visita com dois dias de dinheiro é
- * uma só. Ficam fora a linha IMPORTADO, a visita futura (não chegou) e a de
- * hoje sem pagamento (não é falta ainda).
+ * uma só. Ficam fora a linha IMPORTADO e a de hoje sem pagamento (não é falta
+ * ainda). A visita futura entra: ela só vem na lista quando já tem dinheiro
+ * (pago adiantado), e deixá-la fora dava "0 visitas" ao lado de uma linha
+ * Completa (04/12/2026, renovação paga no próprio dia).
  */
 export function resumoVisitas(linhas: LinhaVisita[]): ResumoVisitas {
   const porVisita = new Map<number, TipoVisita>();
   let hojeAberto = false;
   for (const l of linhas) {
-    if (l.visita == null || l.futura) continue;
+    if (l.visita == null) continue;
     if (l.tipo === 'HOJE') { hojeAberto = true; continue; }
     porVisita.set(l.visita, l.tipo);
   }

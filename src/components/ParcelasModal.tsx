@@ -611,9 +611,8 @@ const D = StyleSheet.create({
 const TX = {
   'pt-BR': {
     emprestimo: 'Empréstimo', recebido: 'Recebido', restante: 'Restante',
+    totalJuros: 'Total com juros', emprestado: 'emprestado',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagas`,
-    parcelasDe: (a: number | string, b: number) => `${a} de ${b} parcelas`,
-    vistaVisitas: 'Visitas', vistaParcelas: 'Parcelas',
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 's'}`,
     creditoDisp: 'Crédito disponível',
     hojeRecebido: 'Recebido hoje',
@@ -639,9 +638,8 @@ const TX = {
   },
   es: {
     emprestimo: 'Préstamo', recebido: 'Recibido', restante: 'Restante',
+    totalJuros: 'Total con intereses', emprestado: 'prestado',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagadas`,
-    parcelasDe: (a: number | string, b: number) => `${a} de ${b} cuotas`,
-    vistaVisitas: 'Visitas', vistaParcelas: 'Cuotas',
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 'es'}`,
     creditoDisp: 'Crédito disponible',
     hojeRecebido: 'Recibido hoy',
@@ -678,12 +676,13 @@ export default function ParcelasModal({
 }: ParcelasModalProps) {
   const { vendedor } = useAuth();
   const mostrarCredito = useTrabalhaCredito();
-  // Rota com "Parcelas por visita" (04/12/2026): a lista abre em Visitas. A
-  // de Parcelas segue a um toque — é nela que se abre a parcela e se anexa
-  // comprovante.
+  // Rota com "Parcelas por visita" (04/12/2026): a lista é SÓ por visita. A
+  // pílula Visitas | Parcelas existiu um dia e saiu ("mais atrapalha que
+  // ajuda", Mauricio): duas leituras do mesmo empréstimo na mesma tela.
   const porVisita = useParcelasPorVisita();
-  const [vista, setVista] = useState<'visitas' | 'parcelas'>('visitas');
-  const verVisitas = porVisita && vista === 'visitas';
+  // Modo visita: o dia tocado na lista, para ver e anexar o comprovante de
+  // cada recebimento (o detalhe da parcela fazia isso na lista por parcela).
+  const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const [parcelaDetalhes, setParcelaDetalhes] = useState<ParcelaModal | null>(null);
   const tx = TX[lang] || TX['pt-BR'];
 
@@ -786,7 +785,13 @@ export default function ParcelasModal({
   const qtdTotal = vivas.length;
   const qtdPagas = vivas.filter(p => p.status === 'PAGO').length;
   const qtdParciais = vivas.filter(p => p.status !== 'PAGO' && num(p.valor_pago) > 0).length;
-  const valorTotal = num(emprestimo?.valor_total);
+  // Total = SOMA DAS PARCELAS, não `emprestimos.valor_total`: os dois diferem
+  // por centavos em 86 empréstimos abertos (arredondamento da parcela; máx.
+  // 0,39 em 04/12/2026), e o saldo sai das parcelas. Com `valor_total`, uma
+  // renovação de 1.650,00 em 7 × 235,71 mostrava "Recebido 235,74" ao lado de
+  // "Recebido hoje 235,71". Sem parcelas carregadas, cai no `valor_total`.
+  const somaParcelas = vivas.reduce((s, p) => s + num(p.valor_parcela), 0);
+  const valorTotal = somaParcelas > 0 ? Math.round(somaParcelas * 100) / 100 : num(emprestimo?.valor_total);
   const restante = Math.max(0, num(emprestimo?.valor_saldo));
   // Recebido sai do SALDO, não da soma de pagamentos: é a regra da Ficha
   // (importação sem pagamento registrado daria 0 recebido num empréstimo meio
@@ -965,11 +970,12 @@ export default function ParcelasModal({
                     <View style={R.topo}>
                       <View style={R.topoLinha}>
                         <View style={R.topoEsq}>
-                          <Text style={R.topoRot}>{tx.emprestimo}</Text>
-                          <Text style={R.topoGrande}>{numeroBr(emprestimo.valor_principal)}</Text>
-                          <Text style={R.topoRot}>
-                            {qtdTotal} × {numeroBr(valorParcelaTipica)}{tx.freq[freq] ? ` · ${tx.freq[freq]}` : ''}
-                          </Text>
+                          {/* O número grande é o TOTAL COM JUROS: é ele que
+                              Recebido + Restante fecham (04/12/2026). Com o
+                              emprestado ali, 250 ao lado de "Recebido 275"
+                              parecia ter recebido mais do que emprestou. */}
+                          <Text style={R.topoRot}>{tx.totalJuros}</Text>
+                          <Text style={R.topoGrande}>{numeroBr(valorTotal > 0 ? valorTotal : emprestimo.valor_principal)}</Text>
                         </View>
                         <View style={R.topoDir}>
                           <View style={R.kv}>
@@ -982,25 +988,32 @@ export default function ParcelasModal({
                           </View>
                         </View>
                       </View>
+                      {/* Largura toda: na coluna da esquerda a linha quebrava em
+                          três e espremia o card (04/12/2026). */}
+                      <Text style={R.topoDetalhe}>
+                        {numeroBr(emprestimo.valor_principal)} {tx.emprestado} · {qtdTotal} × {numeroBr(valorParcelaTipica)}{tx.freq[freq] ? ` · ${tx.freq[freq]}` : ''}
+                      </Text>
                       <View style={R.barra}>
                         <View style={[R.barraFill, { width: `${Math.round(progresso * 100)}%` }]} />
                       </View>
-                      <View style={R.topoRodape}>
-                        <Text style={R.topoRodapeTx}>
-                          {porVisita
-                            // Modo visita: "pagas" é palavra do placar (visitas);
-                            // aqui a conta é de PARCELAS, com o nome escrito.
-                            ? tx.parcelasDe(!mostrarCredito && pagasEquiv != null ? fracaoBr(pagasEquiv) : qtdPagas, qtdTotal)
-                            : !mostrarCredito && pagasEquiv != null
-                            ? tx.pagas(fracaoBr(pagasEquiv), qtdTotal)
-                            : `${tx.pagas(qtdPagas, qtdTotal)}${qtdParciais > 0 ? ` · ${tx.parciais(qtdParciais)}` : ''}`}
-                        </Text>
-                        {!!primeiraVenc && (
+                      {/* Rodapé do card (parcelas pagas e período das parcelas) só
+                          na lista por parcela: no modo visita confundia — o período
+                          acaba no último vencimento e as visitas seguem (Mauricio,
+                          04/12/2026). */}
+                      {!porVisita && (
+                        <View style={R.topoRodape}>
                           <Text style={R.topoRodapeTx}>
-                            {diaMes(primeiraVenc)} → {diaMes(ultimaVenc)}{duracao}
+                            {!mostrarCredito && pagasEquiv != null
+                              ? tx.pagas(fracaoBr(pagasEquiv), qtdTotal)
+                              : `${tx.pagas(qtdPagas, qtdTotal)}${qtdParciais > 0 ? ` · ${tx.parciais(qtdParciais)}` : ''}`}
                           </Text>
-                        )}
-                      </View>
+                          {!!primeiraVenc && (
+                            <Text style={R.topoRodapeTx}>
+                              {diaMes(primeiraVenc)} → {diaMes(ultimaVenc)}{duracao}
+                            </Text>
+                          )}
+                        </View>
+                      )}
                       {creditoDisponivel > 0.009 && mostrarCredito && (
                         <View style={R.topoCredito}>
                           <Text style={R.topoCreditoRot}>{tx.creditoDisp}</Text>
@@ -1063,23 +1076,8 @@ export default function ParcelasModal({
                     </View>
                   )}
 
-                  {/* Lista: por visita ou por parcela */}
-                  {porVisita && (
-                    <View style={R.vistas}>
-                      {(['visitas', 'parcelas'] as const).map(k => (
-                        <TouchableOpacity
-                          key={k}
-                          style={[R.vistaBtn, vista === k && R.vistaBtnOn]}
-                          onPress={() => setVista(k)}
-                        >
-                          <Text style={[R.vistaTx, vista === k && R.vistaTxOn]}>
-                            {k === 'visitas' ? tx.vistaVisitas : tx.vistaParcelas}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-                  {verVisitas && clienteModal?.emprestimo_id ? (
+                  {/* Lista: por visita ou por parcela, conforme a rota */}
+                  {porVisita && clienteModal?.emprestimo_id ? (
                     <ListaVisitas
                       emprestimoId={clienteModal.emprestimo_id}
                       valorParcela={num(valorParcelaTipica)}
@@ -1087,6 +1085,7 @@ export default function ParcelasModal({
                       lang={lang === 'es' ? 'es' : 'pt-BR'}
                       chave={`${recebido}-${estornadosHoje.length}-${opsHoje.length}`}
                       onPagar={idPagar && primeiraAberta ? () => onPagar(primeiraAberta) : undefined}
+                      onAbrirDia={pagamentosDetalhados ? setDiaAberto : undefined}
                     />
                   ) : (
                     <View style={R.lista}>
@@ -1107,6 +1106,79 @@ export default function ParcelasModal({
                   )}
                 </>
               )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modo visita: os recebimentos do dia tocado, cada um com o comprovante.
+          Anexo prende no PAGAMENTO; um recebimento de várias parcelas tem um
+          pagamento por parcela — o primeiro recebe o anexo novo, e os outros
+          mostram o que já tiverem (anexado antes pelo detalhe da parcela). */}
+      <Modal visible={!!diaAberto} animationType="fade" transparent onRequestClose={() => setDiaAberto(null)}>
+        <View style={R.overlay}>
+          <View style={R.caixa}>
+            <View style={R.cab}>
+              <View style={R.cabTextos}>
+                <Text style={R.cabNome} numberOfLines={1}>{clienteModal?.nome || ''}</Text>
+                <Text style={R.cabSub}>
+                  {lang === 'es' ? 'Cobros del' : 'Recebimentos de'} {diaAberto ? data(diaAberto) : ''}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setDiaAberto(null)} style={R.cabFechar} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close" size={18} color="#fff" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={R.corpo} contentContainerStyle={R.corpoConteudo}>
+              {(() => {
+                if (!diaAberto || !pagamentosDetalhados) return null;
+                const grupos = new Map<string, PagamentoDetalhe[]>();
+                pagamentosDetalhados.forEach(lista => lista.forEach(pp => {
+                  if (pp.data_liquidacao !== diaAberto || !pp.id) return;
+                  const k = pp.operacao_id || pp.id;
+                  const g = grupos.get(k);
+                  if (g) g.push(pp); else grupos.set(k, [pp]);
+                }));
+                const recs = [...grupos.values()].sort((a, b) => (a[0].created_at < b[0].created_at ? -1 : 1));
+                if (recs.length === 0) {
+                  return <Text style={R.vazio}>{lang === 'es' ? 'Sin cobros en este día.' : 'Nenhum recebimento neste dia.'}</Text>;
+                }
+                return recs.map(g => {
+                  const estornado = g.every(pp => pp.estornado);
+                  const valor = g.reduce((s, pp) => s + dinheiroDe(pp), 0);
+                  const [primeiro, ...outros] = g;
+                  return (
+                    <View key={primeiro.id} style={R.diaRec}>
+                      <View style={R.diaRecTopo}>
+                        <Text style={[R.diaRecHora, estornado && R.recEstornadoTx]}>
+                          {hora(primeiro.created_at)}
+                          {primeiro.forma_pagamento ? ` · ${primeiro.forma_pagamento.toLowerCase()}` : ''}
+                          {estornado ? ` · ${lang === 'es' ? 'reversado' : 'estornado'}` : ''}
+                        </Text>
+                        <Text style={[R.diaRecValor, estornado && R.recEstornadoValor]}>{numeroBr(valor)}</Text>
+                      </View>
+                      <AnexosLista
+                        clienteId={clienteModal?.id || ''}
+                        pagamentoId={primeiro.id}
+                        lang={lang}
+                        enviadoPor={vendedor?.user_id || null}
+                        enviadoPorNome={vendedor?.nome || null}
+                        podeEditar={!isViz && !estornado}
+                      />
+                      {outros.map(pp => (
+                        <AnexosLista
+                          key={pp.id}
+                          clienteId={clienteModal?.id || ''}
+                          pagamentoId={pp.id}
+                          lang={lang}
+                          podeEditar={false}
+                          ocultarVazio
+                        />
+                      ))}
+                    </View>
+                  );
+                });
+              })()}
             </ScrollView>
           </View>
         </View>
@@ -1162,6 +1234,7 @@ const R = StyleSheet.create({
   topoDir: { flex: 1, flexShrink: 1, justifyContent: 'center', gap: 2, borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.25)', paddingLeft: 10 },
   topoRot: { fontSize: 11, color: 'rgba(255,255,255,0.75)', flexShrink: 1 },
   topoGrande: { fontSize: 20, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
+  topoDetalhe: { fontSize: 11, color: 'rgba(255,255,255,0.8)', flexShrink: 1 },
   topoValor: { fontSize: 13, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   kv: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   barra: { height: 6, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 99, overflow: 'hidden' },
@@ -1179,6 +1252,10 @@ const R = StyleSheet.create({
   faixaHojeVal: { fontSize: 20, fontWeight: '800', color: '#047857', fontVariant: ['tabular-nums'] },
   recLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: '#A7F3D0', paddingTop: 6 },
   recHora: { fontSize: 13, color: '#065F46', flexShrink: 1, flex: 1 },
+  diaRec: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, padding: 10, gap: 8, backgroundColor: '#FAFAFA' },
+  diaRecTopo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  diaRecHora: { fontSize: 13, color: '#374151', flexShrink: 1, flex: 1 },
+  diaRecValor: { fontSize: 15, fontWeight: '700', color: '#059669', fontVariant: ['tabular-nums'] },
   recValor: { fontSize: 14, fontWeight: '700', color: '#065F46', fontVariant: ['tabular-nums'] },
   recEstornar: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   recEstornarTx: { fontSize: 13, fontWeight: '700', color: '#DC2626' },
@@ -1194,11 +1271,6 @@ const R = StyleSheet.create({
   // O padding saiu da lista para a linha: o fundo pintado tem de ir de borda
   // a borda, e `overflow` recorta os cantos arredondados.
   lista: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, overflow: 'hidden' },
-  vistas: { flexDirection: 'row', gap: 6 },
-  vistaBtn: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: '#fff' },
-  vistaBtnOn: { backgroundColor: '#1E40AF', borderColor: '#1E40AF' },
-  vistaTx: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  vistaTxOn: { color: '#fff' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10 },
   fundo: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
   fundoPago: { backgroundColor: '#ECFDF5' },

@@ -13,6 +13,7 @@
 // fica rígido. Ver "No mobile, linha que não cede largura CORTA o número".
 // ============================================================
 
+import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from './texto';
@@ -24,8 +25,9 @@ import { abreVisita, legendaLinha, resumoVisitas, type LinhaVisita, type TipoVis
 const TX = {
   'pt-BR': {
     completas: 'Completas', parciais: 'Parciais', naoPagas: 'Não pagas',
-    visitas: (n: number) => `${n} visita${n === 1 ? '' : 's'}`,
-    hojeAberto: ' · a de hoje ainda em aberto',
+    visitas: (n: number) => `visita${n === 1 ? '' : 's'}`,
+    pagamentos: (n: number) => `pagamento${n === 1 ? '' : 's'}`,
+    hojeAberto: 'a de hoje ainda em aberto',
     tipo: { COMPLETA: 'Completa', PARCIAL: 'Parcial', NAO_PAGO: 'Não pago', HOJE: 'Hoje', IMPORTADO: 'Importado' } as Record<TipoVisita, string>,
     importado: (n: number) => `${n} pagamento${n === 1 ? '' : 's'} do sistema anterior, sem registro de visita`,
     ate: 'até',
@@ -45,8 +47,9 @@ const TX = {
   },
   es: {
     completas: 'Completas', parciais: 'Parciales', naoPagas: 'No pagadas',
-    visitas: (n: number) => `${n} visita${n === 1 ? '' : 's'}`,
-    hojeAberto: ' · la de hoy aún abierta',
+    visitas: (n: number) => `visita${n === 1 ? '' : 's'}`,
+    pagamentos: (n: number) => `pago${n === 1 ? '' : 's'}`,
+    hojeAberto: 'la de hoy aún abierta',
     tipo: { COMPLETA: 'Completa', PARCIAL: 'Parcial', NAO_PAGO: 'No pagó', HOJE: 'Hoy', IMPORTADO: 'Importado' } as Record<TipoVisita, string>,
     importado: (n: number) => `${n} pago${n === 1 ? '' : 's'} del sistema anterior, sin registro de visita`,
     ate: 'hasta',
@@ -78,7 +81,7 @@ const FUNDO: Record<TipoVisita, string> = {
 };
 
 export default function ListaVisitas({
-  emprestimoId, valorParcela, mostrarCredito, lang = 'pt-BR', chave, onPagar,
+  emprestimoId, valorParcela, mostrarCredito, lang = 'pt-BR', chave, onPagar, onAbrirDia,
 }: {
   emprestimoId: string;
   valorParcela: number;
@@ -89,6 +92,9 @@ export default function ListaVisitas({
   chave?: string;
   /** Quando há o que receber: o botão Pagar vai na visita de hoje, ou no topo. */
   onPagar?: () => void;
+  /** Toque numa linha com dinheiro: abre os recebimentos daquele dia, com o
+   *  comprovante de cada um (ver e anexar). */
+  onAbrirDia?: (data: string) => void;
 }) {
   const tx = TX[lang] || TX['pt-BR'];
   const [linhas, setLinhas] = useState<LinhaVisita[] | null>(null);
@@ -128,22 +134,36 @@ export default function ListaVisitas({
 
   return (
     <View style={S.caixa}>
-      {/* Placar: visitas, não parcelas. Hoje sem pagamento não é falta. */}
+      {/* Placar (variante A, 04/12/2026): uma caixa só. Em cima, os dois
+          totais do sistema anterior ("13 visitas · 10 pagamentos"; pagamento
+          = visita com dinheiro); embaixo, como as visitas se dividem. */}
       <View style={S.placar}>
-        <View style={S.placarCel}>
-          <Text style={[S.placarNum, { color: '#059669' }]}>{r.completas}</Text>
-          <Text style={S.placarRot}>{tx.completas}</Text>
+        <View style={S.placarTopo}>
+          <View style={S.placarTotal}>
+            <Text style={S.placarTotalNum}>{r.visitas}</Text>
+            <Text style={S.placarTotalRot}>{tx.visitas(r.visitas)}</Text>
+          </View>
+          <View style={S.placarTotal}>
+            <Text style={S.placarTotalNum}>{r.completas + r.parciais}</Text>
+            <Text style={S.placarTotalRot}>{tx.pagamentos(r.completas + r.parciais)}</Text>
+          </View>
         </View>
-        <View style={[S.placarCel, S.placarBorda]}>
-          <Text style={[S.placarNum, { color: '#D97706' }]}>{r.parciais}</Text>
-          <Text style={S.placarRot}>{tx.parciais}</Text>
-        </View>
-        <View style={[S.placarCel, S.placarBorda]}>
-          <Text style={[S.placarNum, { color: '#DC2626' }]}>{r.naoPagas}</Text>
-          <Text style={S.placarRot}>{tx.naoPagas}</Text>
+        <View style={S.placarCels}>
+          <View style={S.placarCel}>
+            <Text style={[S.placarNum, { color: '#059669' }]}>{r.completas}</Text>
+            <Text style={S.placarRot}>{tx.completas}</Text>
+          </View>
+          <View style={[S.placarCel, S.placarBorda]}>
+            <Text style={[S.placarNum, { color: '#D97706' }]}>{r.parciais}</Text>
+            <Text style={S.placarRot}>{tx.parciais}</Text>
+          </View>
+          <View style={[S.placarCel, S.placarBorda]}>
+            <Text style={[S.placarNum, { color: '#DC2626' }]}>{r.naoPagas}</Text>
+            <Text style={S.placarRot}>{tx.naoPagas}</Text>
+          </View>
         </View>
       </View>
-      <Text style={S.contagem}>{tx.visitas(r.visitas)}{r.hojeAberto ? tx.hojeAberto : ''}</Text>
+      {r.hojeAberto && <Text style={S.contagem}>{tx.hojeAberto}</Text>}
 
       {!!onPagar && !temHoje && (
         <TouchableOpacity style={[S.btnPagar, S.btnPagarTopo]} onPress={onPagar}>
@@ -170,10 +190,16 @@ export default function ListaVisitas({
             const abre = abreVisita(linhas, i);
             const [pBg, pCor] = PILULA[l.tipo];
             const pagarAqui = !!onPagar && l.tipo === 'HOJE';
+            // Linha com dinheiro (ou estorno) abre os recebimentos do dia.
+            const abreDia = !!onAbrirDia && l.tipo !== 'IMPORTADO'
+              && (l.dinheiro > 0.005 || l.credito > 0.005 || l.estornado > 0.005);
             return (
-              <View
+              <TouchableOpacity
                 key={`${l.visita ?? 'imp'}-${l.data}-${i}`}
                 style={[S.linha, i > 0 && S.linhaBorda, { backgroundColor: FUNDO[l.tipo] }]}
+                activeOpacity={abreDia ? 0.6 : 1}
+                disabled={!abreDia}
+                onPress={() => { if (abreDia) onAbrirDia!(l.data); }}
               >
                 <View style={[S.circ, abre && { backgroundColor: pBg }]}>
                   {abre && <Text style={[S.circTx, { color: pCor }]}>{l.visita ?? '—'}</Text>}
@@ -181,6 +207,7 @@ export default function ListaVisitas({
                 <View style={S.meio}>
                   <Text style={S.dataTx}>
                     {l.tipo === 'IMPORTADO' ? `${tx.ate} ${data(l.data)}` : dia(l.data)}
+                    {abreDia && <Text style={S.dataIcone}>  <Ionicons name="receipt-outline" size={12} color="#2563EB" /></Text>}
                   </Text>
                   {partes.length > 0 && <Text style={S.leg}>{partes.join(' · ')}</Text>}
                   {leg.estornado != null && (
@@ -199,7 +226,7 @@ export default function ListaVisitas({
                     <Text style={[S.pillTx, { color: pCor }]}>{tx.tipo[l.tipo]}</Text>
                   </View>
                 )}
-              </View>
+              </TouchableOpacity>
             );
           })}
         </View>
@@ -210,12 +237,17 @@ export default function ListaVisitas({
 
 const S = StyleSheet.create({
   caixa: { gap: 8 },
-  placar: { flexDirection: 'row', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, overflow: 'hidden', backgroundColor: '#fff' },
+  placar: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, overflow: 'hidden', backgroundColor: '#fff' },
+  placarTopo: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', columnGap: 18, rowGap: 2, paddingVertical: 7, paddingHorizontal: 10, backgroundColor: '#F3F4F6', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
+  placarTotal: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  placarTotalNum: { fontSize: 20, fontWeight: '800', color: '#111827', fontVariant: ['tabular-nums'] },
+  placarTotalRot: { fontSize: 11, fontWeight: '600', color: '#4B5563', letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
+  placarCels: { flexDirection: 'row' },
   placarCel: { flex: 1, alignItems: 'center', paddingVertical: 8 },
   placarBorda: { borderLeftWidth: 1, borderLeftColor: '#E5E7EB' },
   placarNum: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   placarRot: { fontSize: 10, color: '#6B7280', fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
-  contagem: { fontSize: 11, color: '#6B7280' },
+  contagem: { fontSize: 11, color: '#6B7280', flexShrink: 1 },
 
   lista: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10 },
@@ -224,6 +256,7 @@ const S = StyleSheet.create({
   circTx: { fontSize: 11, fontWeight: '700' },
   meio: { flex: 1, flexShrink: 1, minWidth: 0 },
   dataTx: { fontSize: 13, color: '#111827', flexShrink: 1 },
+  dataIcone: { fontSize: 12 },
   leg: { fontSize: 11, color: '#6B7280', flexShrink: 1 },
   riscado: { textDecorationLine: 'line-through', color: '#9CA3AF' },
   valor: { fontSize: 13, color: '#111827', fontVariant: ['tabular-nums'] },

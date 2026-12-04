@@ -316,3 +316,14 @@ campo mostra nao mapeia para nada.
 - **1.4.75** - 2026-12-04 02:18 - `src/services/recibo.ts`
 - **1.4.76** - 2026-12-04 02:18 - `src/components/ReciboPagamento.tsx`
 - **1.4.77** - 2026-12-04 02:18 - `src/components/LiquidacaoDetalhes.tsx`
+- **1.4.78** - 2026-12-04 03:20 - `src/components/ParcelasModal.tsx`
+- **1.4.79** - 2026-12-04 03:25 - `src/components/ParcelasModal.tsx`
+- **1.4.80** - 2026-12-04 03:26 - `src/components/ParcelasModal.tsx`
+- **1.4.81** - 2026-12-04 03:33 - `src/utils/visitas.ts`
+- **1.4.82** - 2026-12-04 03:33 - `src/components/ParcelasModal.tsx`
+- **1.4.83** - 2026-12-04 03:35 - `src/components/ParcelasModal.tsx`
+- **1.4.84** - 2026-12-04 03:35 - `src/components/ListaVisitas.tsx`
+- **1.4.85** - 2026-12-04 03:40 - `src/components/ParcelasModal.tsx`
+- **1.4.86** - 2026-12-04 03:42 - `src/components/ListaVisitas.tsx`
+- **1.4.87** - 2026-12-04 03:42 - `src/components/ParcelasModal.tsx`
+- **1.4.88** - 2026-12-04 04:32 - `src/components/ListaVisitas.tsx`
