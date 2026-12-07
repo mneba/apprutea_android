@@ -24,6 +24,8 @@ interface Props {
   isReadOnly: boolean; // clienteExistente || clienteEncontradoId
   isDisabled: boolean; // isRenegociacao || isVendaAprovadaTravada
   camposComErro: Set<string>;
+  /** CPF/CNPJ inválido no Brasil (06/12/2026), escrito sob o campo. */
+  erroDocumento?: string | null;
   // Handlers
   limparErroCampo: (campo: string) => void;
   getDdiLabel: (tipo: 'celular' | 'fixo') => string;
@@ -42,7 +44,7 @@ export default function FormularioCliente(props: Props) {
     email, setEmail, endereco, setEndereco,
     enderecoComercial, setEnderecoComercial,
     segmentoNome, fotoCliente, subindoFoto, observacoesCliente, setObservacoesCliente,
-    isReadOnly, isDisabled, camposComErro,
+    isReadOnly, isDisabled, camposComErro, erroDocumento,
     limparErroCampo, getDdiLabel, openDdiModal,
     onOpenSegmentoModal, handlePhotoOptions, setFotoCliente,
     t,
@@ -116,6 +118,7 @@ export default function FormularioCliente(props: Props) {
           autoCapitalize="characters"
           editable={!isDisabled}
         />
+        {!!erroDocumento && <Text style={styles.erroDocumento}>{erroDocumento}</Text>}
       </View>
 
       {/* Celular */}

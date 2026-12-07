@@ -27,7 +27,7 @@ import AnexosLista from '../components/AnexosLista';
 import Carregando from '../components/Carregando';
 import { useAuth } from '../contexts/AuthContext';
 import { useTrabalhaCredito } from '../hooks/useTrabalhaCredito';
-import { parcelasPagasEquivalentes, fracaoBr } from '../utils/creditoEmTela';
+import { parcelasPagasEquivalentes, fracaoBr, parcelaDeValorUnico } from '../utils/creditoEmTela';
 import { buscarFicha, EventoFicha, Ficha } from '../services/fichaEmprestimo';
 import { mensagemErro } from '../utils/mensagemErro';
 import { moeda, hora, numeroBr } from '../utils/formato';
@@ -80,6 +80,7 @@ const TX = {
     pcDe: 'de',
     pcAb1: 'parcela em aberto',
     pcAbN: 'parcelas em aberto',
+    pendentesDe: 'pendentes de',
     semEventos: 'Nenhuma movimentação registrada',
     comprovantes: 'Comprovantes',
     documentos: 'Documentos do cliente',
@@ -138,6 +139,7 @@ const TX = {
     pcDe: 'de',
     pcAb1: 'cuota pendiente',
     pcAbN: 'cuotas pendientes',
+    pendentesDe: 'pendientes de',
     semEventos: 'Ninguna movimentación registrada',
     comprovantes: 'Comprobantes',
     documentos: 'Documentos del cliente',
@@ -342,7 +344,14 @@ export default function FichaEmprestimoScreen({ route, navigation }: any) {
   // Juros em DINHEIRO: total a pagar menos o que saiu do caixa.
   const jurosEmp = Math.max(totalEmp - principalEmp, 0);
   // Sem crédito à vista: "1,5 de 24 pagas". Ver utils/creditoEmTela.
-  const pagasEquiv = parcelasPagasEquivalentes(totalEmp, saldoFaltaEmp, valorParcelaEmp, parcelasTotal);
+  // O valor de CADA parcela, na ordem (06/12/2026): depois de uma alteração
+  // com parcela paga elas diferem, e a conta por um valor só errava.
+  const valoresParcelas: number[] = (ficha?.parcelas || [])
+    .filter((p: any) => p?.status !== 'CANCELADO')
+    .sort((a: any, b: any) => Number(a.numero_parcela) - Number(b.numero_parcela))
+    .map((p: any) => Number(p.valor_parcela) || 0);
+  const pagasEquiv = parcelasPagasEquivalentes(totalEmp, saldoFaltaEmp, valorParcelaEmp, parcelasTotal, valoresParcelas);
+  const valorUnico = parcelaDeValorUnico(parcelasTotal, valorParcelaEmp, totalEmp);
   const progresso = totalEmp > 0
     ? Math.min(1, pagoEmp / totalEmp)
     : (parcelasTotal > 0 ? parcelasPagas / parcelasTotal : 0);
@@ -408,7 +417,9 @@ export default function FichaEmprestimoScreen({ route, navigation }: any) {
                 </Text>
                 {parcelasTotal > 0 && (
                   <Text style={S.topoRot}>
-                    {parcelasTotal} × {numeroBr(valorParcelaEmp)}
+                    {valorUnico
+                      ? `${parcelasTotal} × ${numeroBr(valorParcelaEmp)}`
+                      : `${parcelasTotal} ${t.pcN} · ${t.pendentesDe} ${numeroBr(valorParcelaEmp)}`}
                   </Text>
                 )}
               </View>

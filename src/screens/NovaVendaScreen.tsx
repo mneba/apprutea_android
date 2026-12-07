@@ -163,6 +163,7 @@ export default function NovaVendaScreen({ navigation, route }: any) {
     validarMaxVendas: config.validarMaxVendas,
     valorMaxVendas: config.valorMaxVendas,
     validarCamposComFeedback: form.validarCamposComFeedback,
+    erroDocumentoAtual: form.erroDocumentoAtual,
     limparFormulario: form.limparFormulario,
   });
 
@@ -359,6 +360,7 @@ export default function NovaVendaScreen({ navigation, route }: any) {
                   isReadOnly={isClienteReadOnly}
                   isDisabled={isDisabled}
                   camposComErro={form.camposComErro}
+                  erroDocumento={form.erroDocumento}
                   limparErroCampo={form.limparErroCampo}
                   getDdiLabel={form.getDdiLabel}
                   openDdiModal={form.openDdiModal}

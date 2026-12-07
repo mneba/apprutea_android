@@ -157,6 +157,9 @@ export interface SituacaoEmprestimo {
   valorTotal: number;
   valorParcela: number;
   parcelasPagas: number;
+  /** Valor de cada parcela, na ordem (06/12/2026): depois de uma alteração
+   *  elas diferem, e a contagem "12,8 de 20" anda parcela a parcela. */
+  valoresParcelas: number[];
 }
 
 /**
@@ -186,11 +189,16 @@ export async function buscarSituacao(emprestimoId: string): Promise<SituacaoEmpr
     .limit(1)
     .maybeSingle();
 
-  const { count: pagas } = await supabase
+  // Uma leitura só para a contagem de pagas e os valores: no máximo 34
+  // parcelas por empréstimo na base. CANCELADO fica fora das duas.
+  const { data: parcs } = await supabase
     .from('emprestimo_parcelas')
-    .select('id', { count: 'exact', head: true })
+    .select('valor_parcela, status')
     .eq('emprestimo_id', emprestimoId)
-    .eq('status', 'PAGO');
+    .neq('status', 'CANCELADO')
+    .order('numero_parcela', { ascending: true });
+  const lista = (parcs as any[]) || [];
+  const pagas = lista.filter(p => p.status === 'PAGO').length;
 
   return {
     saldo: Number((emp as any)?.valor_saldo || 0),
@@ -198,6 +206,7 @@ export async function buscarSituacao(emprestimoId: string): Promise<SituacaoEmpr
     proximoVencimento: (proxima as any)?.data_vencimento || null,
     valorTotal: Number((emp as any)?.valor_total || 0),
     valorParcela: Number((emp as any)?.valor_parcela || 0),
-    parcelasPagas: Number(pagas || 0),
+    parcelasPagas: pagas,
+    valoresParcelas: lista.map(p => Number(p.valor_parcela) || 0),
   };
 }

@@ -164,6 +164,11 @@ export const styles = StyleSheet.create({
   fieldLabelError: {
     color: '#EF4444',
   },
+  erroDocumento: {
+    color: '#DC2626',
+    fontSize: 12,
+    marginTop: 4,
+  },
   inputDisabled: {
     backgroundColor: '#F3F4F6',
     color: '#6B7280',

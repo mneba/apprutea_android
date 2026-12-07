@@ -1067,11 +1067,11 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
   //  3. nenhum dos dois → PERGUNTA. São 10 clientes na base (9 com dois
   //     ativos, 1 com três ou mais).
   //
-  // ⚠ Os candidatos são os ativos COM ATRASO, não todos: a função recusa
-  // empréstimo em dia. Com dois ativos, o vendedor poderia escolher justamente
-  // o que está em dia e ouvir a recusa só no fim do formulário.
+  // Candidatos: TODOS os ativos desde 06/12/2026, quando a renegociação deixou
+  // de exigir atraso (até então eram só os ativos com atraso, porque a função
+  // recusava o empréstimo em dia).
   const comEmprestimo = (cb: (e: Emprestimo) => void) => {
-    const cands = empAtivos.filter(e => (e as any)._temAtraso === true);
+    const cands = empAtivos;
     if (cands.length === 0) return;
     const aprovado = solicitacoesPendentes.aprovacao_emprestimo_id
       ? cands.find(e => e.id === solicitacoesPendentes.aprovacao_emprestimo_id) || null
@@ -1115,8 +1115,13 @@ export default function ClienteDetalhesModal({ visible, onClose, cliente, lang =
   // empréstimo em atraso, que é o que `fn_renegociar_emprestimo` exige no
   // passo 5. Oferecer sem atraso faria o vendedor preencher o formulário
   // inteiro para ouvir "Nenhuma parcela estava vencida em…" no fim.
-  const ativosComAtraso = empAtivos.filter(e => (e as any)._temAtraso === true);
-  if (cliente && onRenegociar && permiteReneg && ativosComAtraso.length > 0) {
+  //
+  // ⚠ ATUALIZAÇÃO 06/12/2026: o atraso deixou de ser exigido. Pedido do Julio
+  // (03/12): o cliente às vezes pede para renegociar ANTES de vencer. O que
+  // segura é a autorização do admin (`permite_renegociacao`); renegociar é
+  // trocar a dívida no dia aberto, não consertar o passado — a razão de 13/11
+  // segue valendo para o conserto. Gêmeo: passo 5 de `fn_renegociar_emprestimo`.
+  if (cliente && onRenegociar && permiteReneg && empAtivos.length > 0) {
     opcoesOps.push({
       chave: 'reneg', icone: 'refresh-outline', cor: '#C2410C',
       titulo: t.opReneg, sub: t.opRenegSub,

@@ -30,6 +30,10 @@ export interface LinhaVisita {
   recebimentos: number;
   /** Visita que ainda não chegou, paga adiantado. Fora do placar. */
   futura: boolean;
+  /** A parcela contra a qual a visita foi medida (06/12/2026): a que vencia
+   *  nela. Depois de uma alteração as parcelas diferem, e a legenda "faltou"
+   *  não pode usar um valor só. null na IMPORTADO e em banco antigo. */
+  valorParcela: number | null;
 }
 
 const num = (v: unknown) => Number(v || 0);
@@ -45,6 +49,7 @@ export function linhaDeRpc(r: Record<string, unknown>): LinhaVisita {
     estornado: num(r.out_estornado),
     recebimentos: num(r.out_recebimentos),
     futura: !!r.out_futura,
+    valorParcela: r.out_valor_parcela == null ? null : Number(r.out_valor_parcela),
   };
 }
 
@@ -100,7 +105,8 @@ export interface LegendaVisita {
 export function legendaLinha(linha: LinhaVisita, todas: LinhaVisita[], valorParcela: number): LegendaVisita {
   const leg: LegendaVisita = {};
   if (linha.tipo === 'IMPORTADO') return leg;
-  const vp = num(valorParcela);
+  // A parcela da própria visita, quando o banco a manda; senão a do empréstimo.
+  const vp = num(linha.valorParcela) || num(valorParcela);
   if (vp > 0 && linha.dinheiro > vp + 0.005) {
     leg.parcelasEquiv = Math.floor((linha.dinheiro / vp) * 10 + 1e-6) / 10;
   }

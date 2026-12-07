@@ -33,6 +33,7 @@ const ETAPAS = [
   ['quitacao (roda)',            process.execPath, [path.join(raiz, 'scripts', 'conferir-quitacao.mjs')]],
   ['ficha',                      process.execPath, [path.join(raiz, 'scripts', 'conferir-ficha.mjs')]],
   ['atraso com credito (roda)',  process.execPath, [path.join(raiz, 'scripts', 'conferir-atraso-credito.mjs')]],
+  ['cpf/cnpj (roda)',            process.execPath, [path.join(raiz, 'scripts', 'conferir-documento.mjs')]],
 ];
 
 const resultados = [];

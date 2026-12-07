@@ -34,6 +34,13 @@ interface AuthContextType {
    * em vez de deixá-lo numa tela que lê e não grava.
    */
   recuperarSessao: () => Promise<boolean>;
+  /**
+   * Troca a foto do vendedor na sessão (cabeçalho e Perfil) sem refazer o
+   * login. Quem grava no banco é `fn_vendedor_definir_foto`; isto só
+   * acompanha. A foto é UMA, e o web também a altera — por isso o Perfil
+   * chama isto também ao ler o cadastro, para a sessão não ficar velha.
+   */
+  atualizarFoto: (url: string | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -309,6 +316,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const atualizarFoto = (url: string | null) => {
+    setVendedor(prev => {
+      if (!prev || prev.foto_url === url) return prev;
+      const novo = { ...prev, foto_url: url };
+      AsyncStorage.setItem('vendedor_data', JSON.stringify(novo)).catch(() => {});
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try { window.localStorage.setItem('vendedor_data', JSON.stringify(novo)); } catch {}
+      }
+      return novo;
+    });
+  };
+
   const signOut = async () => {
     try {
       await AsyncStorage.removeItem('vendedor_data');
@@ -334,6 +353,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       recuperarSessao: async () => (vendedor ? garantirSessao(vendedor) : false),
+      atualizarFoto,
     }}>
       {children}
     </AuthContext.Provider>

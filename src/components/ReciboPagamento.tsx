@@ -129,7 +129,7 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
   const [config, setConfig] = useState<ConfigRecibo | null>(null);
   const [situacao, setSituacao] = useState<{
     saldo: number; proximo: string | null; total: number;
-    valorTotal: number; valorParcela: number; pagas: number;
+    valorTotal: number; valorParcela: number; pagas: number; valores: number[];
   } | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
@@ -153,6 +153,7 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
         setSituacao({
           saldo: sit.saldo, proximo: sit.proximoVencimento, total: sit.totalParcelas,
           valorTotal: sit.valorTotal, valorParcela: sit.valorParcela, pagas: sit.parcelasPagas,
+          valores: sit.valoresParcelas,
         });
         // Sem logo configurada não há o que esperar.
         setLogoPronta(!cfg.logoUrl);
@@ -172,7 +173,7 @@ export default function ReciboPagamento({ visible, dados, idioma, onClose }: Pro
   // "12,8 de 20": a mesma régua da tela (utils/creditoEmTela). Rota com
   // crédito à vista conta parcelas inteiras, e o crédito vem em linha própria.
   const equiv = situacao && !mostrarCredito
-    ? parcelasPagasEquivalentes(situacao.valorTotal, situacao.saldo, situacao.valorParcela, situacao.total)
+    ? parcelasPagasEquivalentes(situacao.valorTotal, situacao.saldo, situacao.valorParcela, situacao.total, situacao.valores)
     : null;
   const parcelasPagasTx = situacao?.total
     ? `${equiv != null ? fracaoBr(equiv) : situacao.pagas} ${t.de} ${situacao.total}`

@@ -3,7 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '../components/texto';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../contexts/AuthContext';
+import { mensagemErro } from '../utils/mensagemErro';
 import { supabase } from '../services/supabase';
 import { data as dataBr } from '../utils/formato';
 
@@ -42,6 +44,16 @@ const textos = {
     semInfo: 'Não informado',
     carregando: 'Carregando perfil...',
     erroCarregar: 'Erro ao carregar dados do perfil',
+    fotoTitulo: 'Sua foto',
+    fotoPergunta: 'O que deseja fazer?',
+    fotoCamera: 'Tirar foto',
+    fotoGaleria: 'Escolher da galeria',
+    fotoRemover: 'Remover foto',
+    fotoTrocar: 'Trocar foto',
+    permCamera: 'Permissão de câmera necessária',
+    permGaleria: 'Permissão de galeria necessária',
+    erro: 'Erro',
+    erroFoto: 'Não foi possível salvar a foto.',
   },
   'es': {
     titulo: 'Mi Perfil',
@@ -60,14 +72,25 @@ const textos = {
     semInfo: 'No informado',
     carregando: 'Cargando perfil...',
     erroCarregar: 'Error al cargar datos del perfil',
+    fotoTitulo: 'Su foto',
+    fotoPergunta: '¿Qué desea hacer?',
+    fotoCamera: 'Tomar foto',
+    fotoGaleria: 'Elegir de la galería',
+    fotoRemover: 'Quitar foto',
+    fotoTrocar: 'Cambiar foto',
+    permCamera: 'Permiso de cámara necesario',
+    permGaleria: 'Permiso de galería necesario',
+    erro: 'Error',
+    erroFoto: 'No fue posible guardar la foto.',
   },
 };
 
 export default function PerfilScreen({ navigation }: any) {
-  const { vendedor, signOut, idioma, setIdioma } = useAuth();
+  const { vendedor, signOut, idioma, setIdioma, atualizarFoto } = useAuth();
   const insets = useSafeAreaInsets();
   const [vendedorCompleto, setVendedorCompleto] = useState<VendedorCompleto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
   const language: Language = (idioma as Language) || 'pt-BR';
   const t = textos[language];
 
@@ -89,6 +112,8 @@ export default function PerfilScreen({ navigation }: any) {
 
       if (error) throw error;
       setVendedorCompleto({ ...data, codigo_acesso: vendedor.codigo });
+      // A foto também muda pelo web: a sessão guardada no aparelho acompanha.
+      atualizarFoto(data.foto_url ?? null);
     } catch (error) {
       console.error('Erro ao carregar perfil:', error);
       // Fallback: usa dados do AuthContext
@@ -109,6 +134,89 @@ export default function PerfilScreen({ navigation }: any) {
     } finally {
       setLoading(false);
     }
+  };
+
+  // ── Foto do vendedor ──
+  // UMA foto só (`vendedores.foto_url`), alterável pelo vendedor aqui e pela
+  // administração no web. A foto de identificação da empresa fica em Anexos,
+  // no web, e o vendedor não a vê. Quem grava é `fn_vendedor_definir_foto`,
+  // que só mexe no cadastro de quem está logado.
+  const gravarFoto = async (url: string | null) => {
+    const { error } = await supabase.rpc('fn_vendedor_definir_foto', { p_url: url });
+    if (error) throw error;
+    setVendedorCompleto(prev => (prev ? { ...prev, foto_url: url } : prev));
+    atualizarFoto(url);
+  };
+
+  const enviarFoto = async (modo: 'camera' | 'gallery') => {
+    if (!vendedor) return;
+    try {
+      const perm = modo === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm.status !== 'granted') {
+        Alert.alert('', modo === 'camera' ? t.permCamera : t.permGaleria);
+        return;
+      }
+      const opcoes: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.6,
+        base64: true,
+      };
+      const res = modo === 'camera'
+        ? await ImagePicker.launchCameraAsync(opcoes)
+        : await ImagePicker.launchImageLibraryAsync(opcoes);
+      if (res.canceled || !res.assets?.[0]?.base64) return;
+
+      setEnviandoFoto(true);
+      const asset = res.assets[0];
+      const png = (asset.uri.split('.').pop() || '').toLowerCase().startsWith('png');
+      const caminho = `vendedores/${vendedor.id}.${png ? 'png' : 'jpg'}`;
+      const bin = atob(asset.base64!);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+      const { error: upErr } = await supabase.storage
+        .from('fotos')
+        .upload(caminho, bytes, { contentType: png ? 'image/png' : 'image/jpeg', upsert: true });
+      if (upErr) throw upErr;
+
+      const { data: pub } = supabase.storage.from('fotos').getPublicUrl(caminho);
+      // O `?t=` fura o cache: o caminho é sempre o mesmo para o vendedor.
+      await gravarFoto(`${pub.publicUrl}?t=${Date.now()}`);
+    } catch (e: any) {
+      console.error('❌ Erro ao salvar foto do vendedor:', e);
+      Alert.alert(t.erro, mensagemErro(e, t.erroFoto));
+    } finally {
+      setEnviandoFoto(false);
+    }
+  };
+
+  const removerFoto = async () => {
+    try {
+      setEnviandoFoto(true);
+      await gravarFoto(null);
+    } catch (e: any) {
+      Alert.alert(t.erro, mensagemErro(e, t.erroFoto));
+    } finally {
+      setEnviandoFoto(false);
+    }
+  };
+
+  const escolherFoto = () => {
+    if (enviandoFoto) return;
+    if (Platform.OS === 'web') { enviarFoto('gallery'); return; }
+    const botoes: any[] = [
+      { text: t.fotoCamera, onPress: () => enviarFoto('camera') },
+      { text: t.fotoGaleria, onPress: () => enviarFoto('gallery') },
+    ];
+    if (vendedorCompleto?.foto_url) {
+      botoes.push({ text: t.fotoRemover, style: 'destructive', onPress: removerFoto });
+    }
+    botoes.push({ text: t.cancelar, style: 'cancel' });
+    Alert.alert(t.fotoTitulo, t.fotoPergunta, botoes);
   };
 
   const handleLogout = () => {
@@ -195,15 +303,30 @@ export default function PerfilScreen({ navigation }: any) {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Card Avatar + Nome */}
         <View style={styles.avatarCard}>
-          <View style={styles.avatarContainer}>
-            {v?.foto_url ? (
-              <Image source={{ uri: v.foto_url }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Ionicons name="person" size={48} color="#3B82F6" />
-              </View>
-            )}
-          </View>
+          <TouchableOpacity
+            onPress={escolherFoto}
+            activeOpacity={0.8}
+            style={styles.avatarToque}
+            accessibilityLabel={t.fotoTrocar}
+          >
+            <View style={styles.avatarContainer}>
+              {v?.foto_url ? (
+                <Image source={{ uri: v.foto_url }} style={styles.avatarImage} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Ionicons name="person" size={48} color="#3B82F6" />
+                </View>
+              )}
+              {enviandoFoto && (
+                <View style={styles.avatarEnviando}>
+                  <ActivityIndicator color="#fff" />
+                </View>
+              )}
+            </View>
+            <View style={styles.avatarCamera}>
+              <Ionicons name="camera" size={16} color="#fff" />
+            </View>
+          </TouchableOpacity>
           <Text style={styles.nomeCompleto}>{nomeCompleto}</Text>
           <View style={styles.codigoRow}>
             <Ionicons name="shield-checkmark-outline" size={14} color="#6B7280" />
@@ -374,11 +497,32 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  avatarToque: {
+    marginBottom: 16,
+  },
+  avatarCamera: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#3B82F6',
+    borderWidth: 2,
+    borderColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarEnviando: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   avatarContainer: {
     width: 100,
     height: 100,
     borderRadius: 50,
-    marginBottom: 16,
     overflow: 'hidden',
     backgroundColor: '#DBEAFE',
     justifyContent: 'center',

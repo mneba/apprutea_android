@@ -6,11 +6,14 @@ import Svg, { Path } from 'react-native-svg';
 import { Language } from '../contexts/LiquidacaoContext';
 import { diasAtraso as calcAtraso, corAtraso, COR_EM_DIA, type ConfigCobranca } from '../utils/diasCobranca';
 import { moeda, data } from '../utils/formato';
+import { parcelaDeValorUnico } from '../utils/creditoEmTela';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export interface EmprestimoTodos {
   id: string; valor_principal: number; saldo_emprestimo: number;
+  /** Vem de useClientesTodos. Sem ele, parcela × número (o cálculo antigo). */
+  valor_total?: number;
   valor_parcela: number; numero_parcelas: number; numero_parcela_atual: number;
   status: string; frequencia_pagamento: string; tipo_emprestimo: string;
   total_parcelas_vencidas: number; valor_total_vencido: number;
@@ -118,6 +121,13 @@ const origemLabel = (tipo: string | undefined, lang: Language): string | null =>
 
 const getIni = (n: string) => n.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('');
 const fmt = (v: number) => moeda(v);
+/**
+ * Total do empréstimo: `valor_total`, e só sem ele parcela × número.
+ * Depois de uma alteração com parcela paga (06/12/2026) as parcelas têm dois
+ * valores — 10 × 24 + 4 × 70 = 520 —, e 14 × 70 = 980 inventava juros.
+ */
+const totalEmp = (emp: EmprestimoTodos) =>
+  Number(emp.valor_total) > 0 ? Number(emp.valor_total) : emp.valor_parcela * emp.numero_parcelas;
 const fmtTel = (t: string) => t.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
 const fmtData = (d: string | null | undefined) => {
   if (!d) return '';
@@ -351,12 +361,14 @@ function ClienteCardTodos({
               </View>
               <View style={S.sCol}>
                 <Text style={[S.pValBig, { color: emp.status === 'QUITADO' ? '#10B981' : '#6B7280', fontSize: 15 }]}>
-                  {emp.numero_parcelas}x {fmt(emp.valor_parcela)}
+                  {parcelaDeValorUnico(emp.numero_parcelas, emp.valor_parcela, totalEmp(emp))
+                    ? `${emp.numero_parcelas}x ${fmt(emp.valor_parcela)}`
+                    : `${emp.numero_parcelas} ${lang === 'es' ? 'cuotas · pendientes de' : 'parcelas · pendentes de'} ${fmt(emp.valor_parcela)}`}
                 </Text>
-                <Text style={S.sLbl}>{lang === 'es' ? 'Total: ' : 'Total: '}{fmt(emp.valor_parcela * emp.numero_parcelas)}</Text>
-                {emp.valor_principal > 0 && (emp.valor_parcela * emp.numero_parcelas) > emp.valor_principal && (
+                <Text style={S.sLbl}>{lang === 'es' ? 'Total: ' : 'Total: '}{fmt(totalEmp(emp))}</Text>
+                {emp.valor_principal > 0 && totalEmp(emp) > emp.valor_principal && (
                   <Text style={[S.sLbl, { color: '#F59E0B' }]}>
-                    {lang === 'es' ? 'Intereses: ' : 'Juros: '}{fmt((emp.valor_parcela * emp.numero_parcelas) - emp.valor_principal)}
+                    {lang === 'es' ? 'Intereses: ' : 'Juros: '}{fmt(totalEmp(emp) - emp.valor_principal)}
                   </Text>
                 )}
               </View>
@@ -392,18 +404,18 @@ function ClienteCardTodos({
                 {/* Composição do empréstimo: emprestado + juros + total.
                     valor_total = valor_parcela × numero_parcelas (mesmo cálculo
                     do ramo quitado). Juros = total − principal. */}
-                {emp.valor_principal > 0 && (emp.valor_parcela * emp.numero_parcelas) > 0 && (
+                {emp.valor_principal > 0 && totalEmp(emp) > 0 && (
                   <View style={S.compEmp}>
                     <Text style={S.compEmpLine}>
                       {lang === 'es' ? 'Préstamo' : 'Empréstimo'}: <Text style={S.compEmpStrong}>{fmt(emp.valor_principal)}</Text>
                     </Text>
-                    {(emp.valor_parcela * emp.numero_parcelas) > emp.valor_principal && (
+                    {totalEmp(emp) > emp.valor_principal && (
                       <Text style={S.compEmpLine}>
-                        {lang === 'es' ? 'Intereses' : 'Juros'}: <Text style={S.compEmpStrong}>{fmt((emp.valor_parcela * emp.numero_parcelas) - emp.valor_principal)}</Text>
+                        {lang === 'es' ? 'Intereses' : 'Juros'}: <Text style={S.compEmpStrong}>{fmt(totalEmp(emp) - emp.valor_principal)}</Text>
                       </Text>
                     )}
                     <Text style={S.compEmpLine}>
-                      {lang === 'es' ? 'Total' : 'Total'}: <Text style={S.compEmpStrong}>{fmt(emp.valor_parcela * emp.numero_parcelas)}</Text>
+                      {lang === 'es' ? 'Total' : 'Total'}: <Text style={S.compEmpStrong}>{fmt(totalEmp(emp))}</Text>
                     </Text>
                   </View>
                 )}

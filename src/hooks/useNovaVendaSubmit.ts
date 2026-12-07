@@ -59,6 +59,8 @@ interface SubmitContext {
   validarMaxVendas: boolean;
   valorMaxVendas: number;
   validarCamposComFeedback: (clienteEncontradoIdExt?: string | null) => boolean;
+  /** CPF/CNPJ inválido no Brasil (06/12/2026): a mensagem certa no lugar de "dados incompletos". */
+  erroDocumentoAtual?: (clienteEncontradoIdExt?: string | null) => string | null;
   limparFormulario: () => void;
 }
 
@@ -130,7 +132,9 @@ export function useNovaVendaSubmit(ctx: SubmitContext) {
 
     // ETAPA 1 - Validação
     if (!ctx.validarCamposComFeedback(ctx.clienteEncontradoId)) {
-      Alert.alert(ctx.t.dadosIncompletos, ctx.t.dadosIncompletosMsg);
+      const msgDoc = ctx.erroDocumentoAtual?.(ctx.clienteEncontradoId);
+      if (msgDoc) Alert.alert(ctx.t.dadosIncompletos, msgDoc);
+      else Alert.alert(ctx.t.dadosIncompletos, ctx.t.dadosIncompletosMsg);
       return;
     }
 

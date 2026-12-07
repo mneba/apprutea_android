@@ -5,7 +5,7 @@ import { Text } from './texto';
 import { useAuth } from '../contexts/AuthContext';
 import { useTrabalhaCredito, useParcelasPorVisita } from '../hooks/useTrabalhaCredito';
 import ListaVisitas from './ListaVisitas';
-import { parcelasPagasEquivalentes, fracaoBr, preenchimentoParcelas } from '../utils/creditoEmTela';
+import { parcelasPagasEquivalentes, fracaoBr, preenchimentoParcelas, parcelaDeValorUnico } from '../utils/creditoEmTela';
 import AnexosLista from './AnexosLista';
 import { moeda, data, dataAno2Hora, diaMes, hora, numeroBr } from '../utils/formato';
 import { parcelaAtrasada, saldoEfetivoParcelas } from '../utils/atraso';
@@ -611,7 +611,7 @@ const D = StyleSheet.create({
 const TX = {
   'pt-BR': {
     emprestimo: 'Empréstimo', recebido: 'Recebido', restante: 'Restante',
-    totalJuros: 'Total com juros', emprestado: 'emprestado',
+    totalJuros: 'Total com juros', emprestado: 'emprestado', pendentesDe: 'pendentes de',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagas`,
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 's'}`,
     creditoDisp: 'Crédito disponível',
@@ -638,7 +638,7 @@ const TX = {
   },
   es: {
     emprestimo: 'Préstamo', recebido: 'Recibido', restante: 'Restante',
-    totalJuros: 'Total con intereses', emprestado: 'prestado',
+    totalJuros: 'Total con intereses', emprestado: 'prestado', pendentesDe: 'pendientes de',
     pagas: (a: number | string, b: number) => `${a} de ${b} pagadas`,
     parciais: (n: number) => `${n} parcial${n === 1 ? '' : 'es'}`,
     creditoDisp: 'Crédito disponible',
@@ -806,7 +806,12 @@ export default function ParcelasModal({
   const valorParcelaTipica = ordenadas[0]?.valor_parcela || 0;
   // Sem crédito à vista, a contagem é em EQUIVALENTE: o pago a mais vira
   // fração ("1,5 de 24 pagas"). Ver utils/creditoEmTela.
-  const pagasEquiv = parcelasPagasEquivalentes(valorTotal, restante, valorParcelaTipica, qtdTotal);
+  const pagasEquiv = parcelasPagasEquivalentes(
+    valorTotal, restante, valorParcelaTipica, qtdTotal, ordenadas.map(p => num(p.valor_parcela)));
+  // Depois de uma alteração com parcela paga, os valores diferem (06/12/2026):
+  // "14 × 24" não fecha no total. Aí mostra o valor das que FALTAM.
+  const valorUnico = parcelaDeValorUnico(qtdTotal, num(valorParcelaTipica), valorTotal);
+  const valorPendente = num(primeiraAberta?.valor_parcela) || num(ordenadas[ordenadas.length - 1]?.valor_parcela);
   // Fundo de cada linha: verde até onde o dinheiro entregue chega, vermelho
   // o que falta, em ordem. Pagou 1,5 parcela → a 1 toda verde, a 2 meio a
   // meio. Vale com crédito à vista ou não. Sem total, sem fundo.
@@ -991,7 +996,7 @@ export default function ParcelasModal({
                       {/* Largura toda: na coluna da esquerda a linha quebrava em
                           três e espremia o card (04/12/2026). */}
                       <Text style={R.topoDetalhe}>
-                        {numeroBr(emprestimo.valor_principal)} {tx.emprestado} · {qtdTotal} × {numeroBr(valorParcelaTipica)}{tx.freq[freq] ? ` · ${tx.freq[freq]}` : ''}
+                        {numeroBr(emprestimo.valor_principal)} {tx.emprestado} · {valorUnico ? `${qtdTotal} × ${numeroBr(valorParcelaTipica)}` : `${tx.parcelasN(qtdTotal)} · ${tx.pendentesDe} ${numeroBr(valorPendente)}`}{tx.freq[freq] ? ` · ${tx.freq[freq]}` : ''}
                       </Text>
                       <View style={R.barra}>
                         <View style={[R.barraFill, { width: `${Math.round(progresso * 100)}%` }]} />

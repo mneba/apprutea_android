@@ -23,22 +23,54 @@
  * do que foi. Com saldo em aberto, nunca chega ao total.
  *
  * Devolve null sem valor de parcela ou de total (não há o que dividir).
+ *
+ * `valores` (06/12/2026): o valor de CADA parcela, na ordem. Depois de uma
+ * alteração com parcela paga elas diferem — as que ficaram guardam o valor
+ * antigo, as recriadas o novo —, e dividir por um valor só erra: 10 × 24 +
+ * 4 × 70 com 240 pagos dava "6,4 de 14" (240 ÷ 37,14). Com `valores` a conta
+ * anda parcela a parcela e dá 10. Quem tem as parcelas à mão passa.
  */
 export function parcelasPagasEquivalentes(
   valorTotal: number,
   saldo: number,
   valorParcela: number,
   parcelasTotal?: number,
+  valores?: number[],
 ): number | null {
-  if (!(valorParcela > 0) || !(valorTotal > 0)) return null;
+  const temValores = !!valores && valores.some(v => v > 0);
+  if ((!(valorParcela > 0) && !temValores) || !(valorTotal > 0)) return null;
   const pago = Math.max(valorTotal - Math.max(saldo || 0, 0), 0);
-  let n = Math.floor((pago / valorParcela) * 10 + 1e-6) / 10;
+  let n: number;
+  if (temValores) {
+    // Saldo zerado: Infinity, senão o centavo de diferença entre valor_total
+    // e a soma das parcelas deixa a última "quase cheia".
+    const f = preenchimentoParcelas(valores!, (saldo || 0) > 0.009 ? pago : Infinity)
+      .reduce((s, x) => s + x, 0);
+    n = Math.floor(f * 10 + 1e-6) / 10;
+  } else {
+    n = Math.floor((pago / valorParcela) * 10 + 1e-6) / 10;
+  }
   if (parcelasTotal != null && parcelasTotal > 0) {
     if (n > parcelasTotal) n = parcelasTotal;
     // Saldo em aberto não pode virar "24 de 24".
     if ((saldo || 0) > 0.009 && n >= parcelasTotal) n = Math.round((parcelasTotal - 0.1) * 10) / 10;
   }
   return n;
+}
+
+/**
+ * As parcelas têm UM valor só? Depois de uma alteração com parcela paga, as
+ * que ficaram guardam o valor antigo e as recriadas o novo (06/12/2026), e
+ * "14 × 70" deixa de fechar no total (são 10 × 24 + 4 × 70 = 520). Aí a tela
+ * diz "14 parcelas · pendentes de 70".
+ *
+ * Tolerância: o arredondamento da última parcela e de `valor_total` (até 0,39
+ * medido) — 1% do total, no mínimo 1,00. Sem dado, responde que sim (a tela
+ * fica como sempre foi).
+ */
+export function parcelaDeValorUnico(numero: number, valorParcela: number, valorTotal: number): boolean {
+  if (!(numero > 0) || !(valorParcela > 0) || !(valorTotal > 0)) return true;
+  return Math.abs(numero * valorParcela - valorTotal) <= Math.max(1, valorTotal * 0.01);
 }
 
 /** Quantas faltam, na mesma régua: total − pagas, uma casa. */

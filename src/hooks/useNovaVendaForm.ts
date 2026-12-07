@@ -16,6 +16,8 @@ import { subirFotoCliente } from '../services/fotoCliente';
 import { supabase } from '../services/supabase';
 import { useRascunho } from './useRascunho';
 import { limitarCasas } from '../utils/formato';
+import { erroDocumentoBr } from '../utils/documento';
+import { useEmpresaNoBrasil } from './useEmpresaNoBrasil';
 
 // ============================================================
 // HOOK: Estados do formulário + validação + handlers
@@ -128,6 +130,15 @@ export function useNovaVendaForm({
 
   // Validação visual
   const [camposComErro, setCamposComErro] = useState<Set<string>>(new Set());
+  // CPF/CNPJ no Brasil (06/12/2026): a mensagem vai junto do campo. Ver
+  // utils/documento.ts -- o banco confere de novo na venda.
+  const empresaNoBrasil = useEmpresaNoBrasil();
+  const [erroDocumento, setErroDocumento] = useState<string | null>(null);
+  /** O erro do documento AGORA (só cliente novo). null = pode. */
+  const erroDocumentoAtual = (clienteEncontradoIdExt?: string | null): string | null => {
+    const hasClienteId = !!(clienteExistente?.id || clienteEncontradoIdExt || isRenegociacao);
+    return hasClienteId ? null : erroDocumentoBr(documento, empresaNoBrasil);
+  };
 
   // Seções colapsáveis
   const [clienteExpanded, setClienteExpanded] = useState(!clienteExistente && !isRenegociacao);
@@ -418,6 +429,9 @@ export function useNovaVendaForm({
     const hasClienteId = !!(clienteExistente?.id || clienteEncontradoIdExt || isRenegociacao);
 
     if (!nome.trim()) erros.add('nome');
+    const msgDoc = erroDocumentoAtual(clienteEncontradoIdExt);
+    setErroDocumento(msgDoc);
+    if (msgDoc) erros.add('documento');
     if (!hasClienteId) {
       if (!documento.trim()) erros.add('documento');
       if (!telefoneCelular.trim()) erros.add('telefoneCelular');
@@ -440,6 +454,7 @@ export function useNovaVendaForm({
   };
 
   const limparErroCampo = (campo: string) => {
+    if (campo === 'documento') setErroDocumento(null);
     if (camposComErro.has(campo)) {
       setCamposComErro(prev => {
         const novo = new Set(prev);
@@ -612,6 +627,7 @@ export function useNovaVendaForm({
 
     // --- Validação ---
     isValido, validarCamposComFeedback, limparErroCampo,
+    erroDocumento, erroDocumentoAtual,
 
     // --- Reset ---
     limparFormulario,
