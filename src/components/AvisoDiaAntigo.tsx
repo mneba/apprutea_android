@@ -109,6 +109,12 @@ export function AvisoDiaAntigo({ dia, chave, variante = 'faixa' }: Props) {
       <View style={s.textos}>
         <Text style={s.titulo}>{titulo}</Text>
         <Text style={s.corpo}>{corpo}</Text>
+        {/* Pedido do Julio (12/12/2026): o aviso recomenda, não obriga. */}
+        <Text style={s.corpo}>
+          {es
+            ? 'Por seguridad, mantenga cerrados los días anteriores. Para corregir un día, reábralo, ajuste y ciérrelo enseguida.'
+            : 'Por segurança, mantenha fechados os dias anteriores. Para corrigir um dia, reabra, ajuste e feche em seguida.'}
+        </Text>
       </View>
     </View>
   );

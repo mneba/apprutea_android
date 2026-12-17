@@ -344,3 +344,5 @@ campo mostra nao mapeia para nada.
 - **1.5.3** - 2026-12-06 01:28 - `src/components/nova-venda/FormularioCliente.tsx`
 - **1.5.4** - 2026-12-06 01:28 - `src/styles/novaVendaStyles.ts`
 - **1.5.5** - 2026-12-06 22:59 - `src/components/ClienteDetalhesModal.tsx`
+- **1.5.6** - 2026-12-17 00:23 - `src/components/AvisoDiaAntigo.tsx`
+- **1.5.7** - 2026-12-17 00:36 - `src/screens/ClientesScreen.tsx`

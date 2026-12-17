@@ -1604,13 +1604,19 @@ export default function ClientesScreen({ navigation, route }: any) {
    * pagamento e mostraria "erro no pagamento" para uma cobrança que
    * entrou — mentira pior que lista velha.
    */
-  const recarregarAguardando = useCallback(async () => {
+  // E a aba Todos: sem isto ela seguia com o saldo velho e o Pagar de quem
+  // acabou de quitar (Julio, 17/12/2026). Só "Pagar várias" e o estorno a
+  // atualizavam.
+  const recarregarAguardando = useCallback(async (emprestimoId?: string) => {
     try {
-      await loadLiq();
+      await Promise.all([
+        loadLiq(),
+        emprestimoId ? atualizarSaldoLocalTodos(emprestimoId) : Promise.resolve(),
+      ]);
     } catch (e) {
       console.warn('⚠️ Pagamento gravado, mas o recarregar do dia falhou:', e);
     }
-  }, [loadLiq]);
+  }, [loadLiq, atualizarSaldoLocalTodos]);
 
   // Registra pagamento com valores EXPLÍCITOS (usado pelos popups do menu,
   // sem depender do state do input). valorEspecie = dinheiro, valorCredito = crédito.
@@ -1658,7 +1664,7 @@ export default function ClientesScreen({ navigation, route }: any) {
         setParcelaPagamento(null);
         setDadosPagamento(null);
         setUsarCredito(false);
-        await recarregarAguardando();
+        await recarregarAguardando(clienteModal?.emprestimo_id);
       } else {
         // Recusa da regra de negócio: a RPC respondeu e disse não. É o caso que
         // nenhuma tabela registra — não há pagamento para ter `user_id`.
@@ -1701,7 +1707,7 @@ export default function ClientesScreen({ navigation, route }: any) {
         setParcelaPagamento(null);
         setDadosPagamento(null);
         Alert.alert(t.sucesso || 'Sucesso', res.mensagem || 'Crédito aplicado');
-        await recarregarAguardando();
+        await recarregarAguardando(clienteModal?.emprestimo_id);
       } else {
         Alert.alert(t.erroGenerico, res?.mensagem || 'Erro ao usar crédito');
       }
@@ -1822,7 +1828,7 @@ export default function ClientesScreen({ navigation, route }: any) {
       setParcelaPagamento(null);
       setDadosPagamento(null);
       if (erros > 0) Alert.alert(t.atencao, `${ordenadas.length - erros} de ${ordenadas.length} parcelas pagas.`);
-      await recarregarAguardando();
+      await recarregarAguardando(clienteModal?.emprestimo_id);
     } catch (e: any) {
       Alert.alert(t.erroGenerico, mensagemErro(e, 'Erro no pagamento múltiplo'));
     } finally {
@@ -1869,7 +1875,7 @@ export default function ClientesScreen({ navigation, route }: any) {
         setParcelaPagamento(null);
         setDadosPagamento(null);
         showAlert(t.sucesso || 'Sucesso', res.mensagem || 'Empréstimo quitado');
-        await recarregarAguardando();
+        await recarregarAguardando(clienteModal?.emprestimo_id);
       } else {
         showAlert(t.erroGenerico, res?.mensagem || 'Erro ao quitar');
       }
@@ -2110,7 +2116,7 @@ export default function ClientesScreen({ navigation, route }: any) {
           // Era `setTimeout(() => loadLiq(), 500)`, "sem bloquear UI". Os 500
           // ms de espera somavam-se à janela em que a tela aceitava toque com
           // a lista velha — exatamente o atraso que se queria esconder.
-          await recarregarAguardando();
+          await recarregarAguardando(clienteModal?.emprestimo_id);
         } else { showAlert(t.erroGenerico, res?.mensagem || t.erro); }
       } catch (e: any) { console.error('Erro pagamento:', e); showAlert(t.erroGenerico, mensagemErro(e, t.erro)); }
       finally { setProcessando(false); }
