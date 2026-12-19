@@ -346,3 +346,8 @@ campo mostra nao mapeia para nada.
 - **1.5.5** - 2026-12-06 22:59 - `src/components/ClienteDetalhesModal.tsx`
 - **1.5.6** - 2026-12-17 00:23 - `src/components/AvisoDiaAntigo.tsx`
 - **1.5.7** - 2026-12-17 00:36 - `src/screens/ClientesScreen.tsx`
+- **1.5.8** - 2026-12-19 00:37 - `src/utils/documento.ts`
+- **1.5.9** - 2026-12-19 00:38 - `src/hooks/useEmpresaNoBrasil.ts`
+- **1.5.10** - 2026-12-19 00:38 - `src/hooks/useNovaVendaForm.ts`
+- **1.5.11** - 2026-12-19 00:38 - `src/hooks/useNovaVendaForm.ts`
+- **1.5.12** - 2026-12-19 00:38 - `src/hooks/useNovaVendaForm.ts`

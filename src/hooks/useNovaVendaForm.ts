@@ -16,8 +16,8 @@ import { subirFotoCliente } from '../services/fotoCliente';
 import { supabase } from '../services/supabase';
 import { useRascunho } from './useRascunho';
 import { limitarCasas } from '../utils/formato';
-import { erroDocumentoBr } from '../utils/documento';
-import { useEmpresaNoBrasil } from './useEmpresaNoBrasil';
+import { erroDocumento as erroDocumentoPais } from '../utils/documento';
+import { useEmpresaPais } from './useEmpresaNoBrasil';
 
 // ============================================================
 // HOOK: Estados do formulário + validação + handlers
@@ -82,7 +82,7 @@ export function useNovaVendaForm({
   // o vendedor entra no app, e um embed a mais ali transforma qualquer
   // mudança de schema em "não consigo logar". Se esta falhar, o seletor
   // simplesmente abre vazio — que é o comportamento combinado.
-  const { vendedor } = useAuth();
+  const { vendedor, idioma } = useAuth();
   const [ddiSugerido, setDdiSugerido] = useState('');
 
 
@@ -132,12 +132,13 @@ export function useNovaVendaForm({
   const [camposComErro, setCamposComErro] = useState<Set<string>>(new Set());
   // CPF/CNPJ no Brasil (06/12/2026): a mensagem vai junto do campo. Ver
   // utils/documento.ts -- o banco confere de novo na venda.
-  const empresaNoBrasil = useEmpresaNoBrasil();
+  // + Colômbia por formato (19/12/2026), com a mensagem no idioma do app.
+  const paisEmpresa = useEmpresaPais();
   const [erroDocumento, setErroDocumento] = useState<string | null>(null);
   /** O erro do documento AGORA (só cliente novo). null = pode. */
   const erroDocumentoAtual = (clienteEncontradoIdExt?: string | null): string | null => {
     const hasClienteId = !!(clienteExistente?.id || clienteEncontradoIdExt || isRenegociacao);
-    return hasClienteId ? null : erroDocumentoBr(documento, empresaNoBrasil);
+    return hasClienteId ? null : erroDocumentoPais(documento, paisEmpresa, null, 'PESSOA', idioma);
   };
 
   // Seções colapsáveis

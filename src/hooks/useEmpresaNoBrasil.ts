@@ -1,25 +1,26 @@
 // ============================================================
-// useEmpresaNoBrasil — a empresa do vendedor é do Brasil? (06/12/2026)
+// useEmpresaPais — de que país é a empresa do vendedor? (06/12 e 19/12/2026)
 //
-// Para a régua de CPF/CNPJ (utils/documento.ts): só no Brasil, e o Brasil sai
-// do FUSO da empresa, a mesma régua do banco (fn_empresa_no_brasil).
+// Para a régua do documento (utils/documento.ts): CPF/CNPJ no Brasil, formato
+// na Colômbia, livre no resto. O país sai do FUSO da empresa, a mesma régua do
+// banco (fn_empresa_pais).
 //
 // Lido uma vez por empresa, com cache de módulo. ⚠ Falha de leitura devolve
-// `false` (não confere na tela): quem garante é o banco, que recusa a venda
+// `null` (não confere na tela): quem garante é o banco, que recusa a venda
 // com a mesma mensagem. Travar a tela por uma leitura que falhou seria pior.
 // ============================================================
 
 import { useEffect, useState } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { fusoNoBrasil } from '../utils/documento';
+import { paisDoFuso, type PaisDocumento } from '../utils/documento';
 
-const cache = new Map<string, boolean>();
+const cache = new Map<string, PaisDocumento>();
 
-export function useEmpresaNoBrasil(): boolean {
+export function useEmpresaPais(): PaisDocumento {
   const { vendedor } = useAuth();
   const empresaId = vendedor?.empresa_id ?? null;
-  const [valor, setValor] = useState<boolean>(empresaId ? cache.get(empresaId) ?? false : false);
+  const [valor, setValor] = useState<PaisDocumento>(empresaId ? cache.get(empresaId) ?? null : null);
 
   useEffect(() => {
     if (!empresaId) return;
@@ -28,7 +29,7 @@ export function useEmpresaNoBrasil(): boolean {
     supabase.from('empresas').select('timezone').eq('id', empresaId).maybeSingle().then(
       ({ data, error }) => {
         if (error) return;
-        const v = fusoNoBrasil((data as any)?.timezone);
+        const v = paisDoFuso((data as any)?.timezone);
         cache.set(empresaId, v);
         if (vivo) setValor(v);
       },
@@ -38,4 +39,9 @@ export function useEmpresaNoBrasil(): boolean {
   }, [empresaId]);
 
   return valor;
+}
+
+/** A empresa é do Brasil? Mantido para quem só precisa disso. */
+export function useEmpresaNoBrasil(): boolean {
+  return useEmpresaPais() === 'BR';
 }

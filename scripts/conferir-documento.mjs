@@ -38,7 +38,7 @@ try {
   process.exit(1);
 }
 renameSync(join(saida, 'documento.js'), join(saida, 'documento.mjs'));
-const { mensagemDocumentoBr, erroDocumentoBr, fusoNoBrasil } =
+const { mensagemDocumentoBr, erroDocumentoBr, fusoNoBrasil, mensagemDocumentoCo, erroDocumento, paisDoFuso } =
   await import(pathToFileURL(join(saida, 'documento.mjs')).href);
 
 const INV = 'Documento inválido: CPF tem 11 dígitos e CNPJ tem 14';
@@ -69,6 +69,43 @@ const CASOS = [
 let falhas = 0;
 console.log('\nA. CPF/CNPJ');
 for (const [nome, obtido, esperado] of CASOS) {
+  const ok = obtido === esperado;
+  if (!ok) falhas += 1;
+  console.log(`  ${ok ? 'ok     ' : 'FALHOU '} ${nome}` + (ok ? '' : `  (esperado ${esperado}, obtido ${obtido})`));
+}
+
+// Colombia (19/12/2026): os mesmos valores da conferencia do banco
+// (sql/2026-12-19_documento_colombia_conferencia.sql). NIT 800197268-4 e o da DIAN.
+const CED = 'Documento inválido: a cédula tem de 6 a 10 dígitos';
+const EST = 'Documento estrangeiro inválido: pelo menos 6 letras e números, com algum número';
+const CASOS_CO = [
+  ['cedula 6 digitos',             mensagemDocumentoCo('123456'), null],
+  ['cedula 10 com pontos',         mensagemDocumentoCo('1.023.456.789'), null],
+  ['"992" (relato)',               mensagemDocumentoCo('992'), CED],
+  ['"1"',                          mensagemDocumentoCo('1'), 'Documento inválido'],
+  ['11 digitos sem ser CPF',       mensagemDocumentoCo('12345678901'), CED],
+  ['CPF valido passa',             mensagemDocumentoCo('111.444.777-35'), null],
+  ['repetido 1111111',             mensagemDocumentoCo('1111111'), 'Documento inválido'],
+  ['estrangeiro V-12345678',       mensagemDocumentoCo('V-12345678'), null],
+  ['passaporte AB123456',          mensagemDocumentoCo('AB123456'), null],
+  ['"xxxx"',                       mensagemDocumentoCo('xxxx'), 'Documento inválido'],
+  ['"abcdef" sem numero',          mensagemDocumentoCo('abcdef'), EST],
+  ['"X12" curto',                  mensagemDocumentoCo('X12'), EST],
+  ['NIT 9 digitos',                mensagemDocumentoCo('900111222', 'EMPRESA'), null],
+  ['NIT com prefixo',              mensagemDocumentoCo('NIT900111222', 'EMPRESA'), null],
+  ['NIT DIAN 800197268-4',         mensagemDocumentoCo('800197268-4', 'EMPRESA'), null],
+  ['NIT dv errado',                mensagemDocumentoCo('800197268-5', 'EMPRESA'), 'NIT inválido: dígito verificador não confere'],
+  ['espanhol: "992"',              mensagemDocumentoCo('992', 'PESSOA', 'es'), 'Documento inválido: la cédula debe tener de 6 a 10 dígitos'],
+  ['regua: fuso Bogota e CO',      paisDoFuso('America/Bogota'), 'CO'],
+  ['regua: fuso Manaus e BR',      paisDoFuso('America/Manaus'), 'BR'],
+  ['regua: fuso Lima livre',       paisDoFuso('America/Lima'), null],
+  ['regua: Peru livre',            erroDocumento('992', null), null],
+  ['regua: SD- passa',             erroDocumento('SD-0024100336', 'CO'), null],
+  ['regua: nao mudou passa',       erroDocumento('9.92', 'CO', '992'), null],
+  ['regua: Brasil igual',          erroDocumento('992', 'BR'), mensagemDocumentoBr('992')],
+];
+console.log('\nA2. Colombia');
+for (const [nome, obtido, esperado] of CASOS_CO) {
   const ok = obtido === esperado;
   if (!ok) falhas += 1;
   console.log(`  ${ok ? 'ok     ' : 'FALHOU '} ${nome}` + (ok ? '' : `  (esperado ${esperado}, obtido ${obtido})`));
